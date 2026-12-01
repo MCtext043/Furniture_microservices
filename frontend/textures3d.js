@@ -1105,8 +1105,55 @@
     return finishFurnitureGroup(group, w, h, d);
   }
 
+  function buildEmbeddedCabinetGroup(item, w, h, d, materials) {
+    const group = new THREE.Group();
+    const appliance = item.embeddedAppliance;
+    const panelTh = clamp(materials.body?.userData?.materialDefinition?.thicknessMm || 18, 16, 22);
+    const tall = h >= 1500;
+    const kickH = appliance.type === "appliance_dishwasher" ? 20 : tall ? 55 : 90;
+    const innerW = Math.max(100, w - panelTh * 2 - 8);
+    const innerD = Math.max(100, d - panelTh - 16);
+    const applianceW = Math.min(Number(appliance.width) || innerW, innerW);
+    const applianceD = Math.min(Number(appliance.depth) || innerD, innerD);
+    const applianceH = Math.min(Number(appliance.height) || h - kickH - 24, h - kickH - 24);
+    let baseY = kickH + (h - kickH - applianceH) / 2;
+    if (tall && appliance.type === "appliance_microwave") baseY = Math.min(h - applianceH - 45, h * 0.65);
+    if (tall && appliance.type === "appliance_fridge") baseY = kickH + 10;
+
+    addPanel(group, panelTh, h - kickH, d, materials.body, -w / 2 + panelTh / 2, kickH + (h - kickH) / 2, 0, 1.5);
+    addPanel(group, panelTh, h - kickH, d, materials.body, w / 2 - panelTh / 2, kickH + (h - kickH) / 2, 0, 1.5);
+    addPanel(group, w - panelTh * 2, panelTh, d, materials.body, 0, h - panelTh / 2, 0, 1.5);
+    addPanel(group, w - panelTh * 2, panelTh, d, materials.body, 0, kickH + panelTh / 2, 0, 1.5);
+    addPanel(group, w - panelTh * 2, h - kickH, 7, materials.back, 0, kickH + (h - kickH) / 2, -d / 2 + 5, 0.8);
+    if (kickH > 25) addPanel(group, w - 24, kickH, panelTh, materials.body, 0, kickH / 2, d / 2 - panelTh, 1.2);
+
+    const faceZ = d / 2 + panelTh * 0.42;
+    const lowerH = Math.max(0, baseY - kickH - 5);
+    const upperH = Math.max(0, h - panelTh - baseY - applianceH - 5);
+    if (lowerH > 20) addPanel(group, w - 8, lowerH, panelTh, materials.facade, 0, kickH + lowerH / 2, faceZ, 1.5);
+    if (upperH > 20) addPanel(group, w - 8, upperH, panelTh, materials.facade, 0, baseY + applianceH + upperH / 2 + 5, faceZ, 1.5);
+    const applianceMetal = createSurfaceMaterial("metal", "metal_graphite", 0x454b53, {
+      widthMm: applianceW, heightMm: applianceH, orientation: "vertical",
+    });
+    const applianceGroup = buildApplianceGroup({ type: appliance.type }, applianceW, applianceH, applianceD, {
+      body: applianceMetal,
+      handles: materials.handles,
+    });
+    applianceGroup.position.set(0, baseY, d / 2 - applianceD / 2 - 12);
+    group.add(applianceGroup);
+    if (!tall && appliance.type !== "appliance_hood_builtin") {
+      const cap = panelMesh(w + 18, 30, d + 14, materials.countertop, { radiusMm: 2 });
+      cap.position.set(0, h - 12, 0);
+      group.add(cap);
+    }
+    return finishFurnitureGroup(group, w, h, d);
+  }
+
   function buildFurnitureGroup(item, w, h, d, materialsInput) {
     const materialSet = resolveFurnitureMaterials(item, w, h, d, materialsInput);
+    if (item.embeddedAppliance && ["cabinet", "wardrobe"].includes(item.type)) {
+      return buildEmbeddedCabinetGroup(item, w, h, d, materialSet);
+    }
     if (String(item.type || "").startsWith("appliance_")) {
       return buildApplianceGroup(item, w, h, d, materialSet);
     }

@@ -24,6 +24,7 @@ export function migrateLegacyObject(item) {
       section: item.configuration?.section ?? item.configuration_json?.section ?? item.section ?? "living",
       countertopType: item.configuration?.countertopType ?? item.configuration_json?.countertopType ?? item.countertopType ?? "",
       milling: item.configuration?.milling ?? item.configuration_json?.milling ?? item.milling ?? false,
+      embeddedAppliance: item.configuration?.embeddedAppliance ?? item.configuration_json?.embeddedAppliance ?? item.embeddedAppliance ?? null,
       ...(item.configuration_json || {}), ...(item.configuration || {}),
     },
     transform: {
@@ -52,6 +53,7 @@ export function toLegacyObject(placement) {
     section: placement.configuration.section || "living",
     countertopType: placement.configuration.countertopType || "",
     milling: Boolean(placement.configuration.milling),
+    embeddedAppliance: placement.configuration.embeddedAppliance || null,
     x: placement.transform.x, y: placement.transform.y, z: placement.transform.z, rotationY: placement.transform.rotationY,
     texture: placement.appearance.materialId || placement.appearance.texture || "wood_oak",
     customColor: placement.appearance.customColor || "",

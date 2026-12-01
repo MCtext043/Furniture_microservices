@@ -23,3 +23,13 @@ export function intersectsOriented(a, b, clearance = 0) {
 export function findCollisions(subject, placements, clearance = 0) {
   return placements.filter((other) => other.id !== subject.id && intersectsOriented(subject, other, clearance));
 }
+
+/** Place a dragged object on the floor or on top of every object under its footprint. */
+export function resolvePlanarPlacement(subject, placements, room) {
+  const floor = { ...subject, y: 0 };
+  const supports = (placements || []).filter((other) => other.id !== subject.id &&
+    intersectsOriented({ ...floor, height: 1 }, { ...other, y: 0, height: 1 }));
+  floor.y = supports.reduce((top, other) => Math.max(top, (Number(other.y) || 0) + (Number(other.height) || 0)), 0);
+  if (floor.y + (Number(floor.height) || 0) > (Number(room?.height) || 0)) return null;
+  return findCollisions(floor, placements || [], 0).length ? null : floor;
+}

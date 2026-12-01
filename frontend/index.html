@@ -48,7 +48,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Prata&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="styles.css?v=20261030-full-local" rel="stylesheet" />
+  <link href="styles.css?v=20261201-direct-drag" rel="stylesheet" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Перейти к содержанию</a>
@@ -142,7 +142,7 @@
         <ol class="process-grid">
           <li class="process-step"><span>01</span><strong>Укажите размеры</strong><p>Введите ширину, длину и высоту комнаты.</p></li>
           <li class="process-step"><span>02</span><strong>Добавьте мебель</strong><p>Выберите тип, габариты и подходящий материал.</p></li>
-          <li class="process-step"><span>03</span><strong>Оцените результат</strong><p>Выберите предмет и перемещайте его цветными стрелками прямо в 3D-сцене.</p></li>
+          <li class="process-step"><span>03</span><strong>Оцените результат</strong><p>Перетаскивайте предметы прямо в 3D-сцене. Высота опоры подбирается автоматически.</p></li>
           <li class="process-step"><span>04</span><strong>Сохраните проект</strong><p>Получите расчёт и отправьте решение в работу.</p></li>
         </ol>
       </div>
@@ -166,7 +166,7 @@
         <ol class="process-grid">
           <li class="process-step"><span>01</span><strong>Укажите размеры</strong><p>Введите ширину, длину и высоту комнаты.</p></li>
           <li class="process-step"><span>02</span><strong>Добавьте мебель</strong><p>Выберите тип, габариты и подходящий материал.</p></li>
-          <li class="process-step"><span>03</span><strong>Оцените результат</strong><p>Выберите предмет и перемещайте его цветными стрелками прямо в 3D-сцене.</p></li>
+          <li class="process-step"><span>03</span><strong>Оцените результат</strong><p>Перетаскивайте предметы прямо в 3D-сцене. Высота опоры подбирается автоматически.</p></li>
           <li class="process-step"><span>04</span><strong>Сохраните проект</strong><p>Получите расчёт и отправьте решение в работу.</p></li>
         </ol>
       </div>
@@ -177,7 +177,7 @@
         <div class="section-heading planner-heading">
           <div class="eyebrow">3D-планировщик</div>
           <h2>Соберите комнату под себя</h2>
-          <p>Двигайтесь по шагам слева направо. Выберите предмет в сцене и тяните цветные стрелки X, Y или Z.</p>
+          <p>Двигайтесь по шагам слева направо. Перетаскивайте мебель прямо в 3D-сцене: она встанет на пол или на другой предмет.</p>
         </div>
 
         <div class="planner-progress" id="plannerProgress" aria-label="Этапы создания проекта">
@@ -338,22 +338,23 @@
             <div class="tab-content preview-content">
               <div class="scene-pane" id="room3dPane">
                 <div class="viewer-3d" id="room3d"><span class="viewer-badge">3D-планировщик</span></div>
-                <div class="viewer-help" id="transformGizmoHint"><span>Выберите предмет и тяните стрелку X, Y или Z · магнитная привязка включена</span><span>Тяните фон для вращения · масштаб — двумя пальцами</span></div>
+                <div class="viewer-help" id="directDragHint"><span>Тяните предмет по комнате · при пересечении он встанет сверху, если хватает высоты</span><span>Тяните фон для вращения · масштаб — двумя пальцами</span></div>
                 <div class="object-transform-panel is-empty" id="selectedObjectTransform">
                   <div class="object-transform-heading">
                     <div><small>Выбранный предмет</small><strong id="selectedObjectTitle">Предмет не выбран</strong></div>
-                    <span>Перетаскивайте стрелки <b>X / Y / Z</b> в 3D-сцене</span>
+                    <span>Перетаскивайте предмет по полу · высота подбирается автоматически</span>
                   </div>
                   <div class="object-transform-grid">
                     <label>X <small>мм</small><input class="form-control" id="selectedObjectX" type="number" step="10" disabled /></label>
-                    <label>Y <small>мм</small><input class="form-control" id="selectedObjectY" type="number" step="10" disabled /></label>
-                    <label>Z <small>мм</small><input class="form-control" id="selectedObjectZ" type="number" step="10" disabled /></label>
+                    <label>Высота опоры <small>мм</small><input class="form-control" id="selectedObjectY" type="number" step="10" readonly disabled /></label>
+                    <label>Y по полу <small>мм</small><input class="form-control" id="selectedObjectZ" type="number" step="10" disabled /></label>
                     <label>Поворот <small>°</small><input class="form-control" id="selectedObjectRotation" type="number" step="1" disabled /></label>
                   </div>
                   <div class="object-transform-actions">
                     <button class="btn btn-quiet btn-sm" type="button" data-selected-object-action="rotate" data-delta="-15" disabled>↶ 15°</button>
                     <button class="btn btn-quiet btn-sm" type="button" data-selected-object-action="rotate" data-delta="15" disabled>↷ 15°</button>
-                    <button class="btn btn-quiet btn-sm" type="button" data-selected-object-action="floor" disabled>На пол</button>
+                    <button class="btn btn-quiet btn-sm" type="button" data-selected-object-action="floor" disabled>На опору</button>
+                    <button class="btn btn-quiet btn-sm d-none" type="button" data-selected-object-action="remove-appliance" disabled>Извлечь технику</button>
                     <span id="selectedObjectTransformStatus" role="status">Выберите предмет в сцене</span>
                   </div>
                 </div>
@@ -819,6 +820,6 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script src="dimensions3d.js?v=20260721-cad-dimensions-v2"></script>
   <script src="textures3d.js?v=20261021-distinct-furniture"></script>
-  <script type="module" src="app.js?v=20261030-full-local"></script>
+  <script type="module" src="app.js?v=20261201-direct-drag"></script>
 </body>
 </html>
