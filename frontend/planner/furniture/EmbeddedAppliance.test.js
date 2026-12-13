@@ -17,6 +17,8 @@ test('rejects incompatible, undersized, and occupied cabinets', () => {
   assert.equal(canEmbedAppliance(oven, { ...cabinet, embeddedAppliance: oven }), false);
   assert.equal(canEmbedAppliance({ ...oven, type: 'appliance_fridge', height: 2000 }, cabinet), false);
   assert.equal(canEmbedAppliance(oven, { ...cabinet, section: 'living' }), false);
+  assert.equal(canEmbedAppliance(oven, { ...cabinet, variant: 'k-corner-base', width: 900, depth: 900 }), false);
+  assert.equal(canEmbedAppliance(oven, { ...cabinet, variant: 'k-sink' }), false);
   assert.equal(canEmbedAppliance({ ...oven, type: 'appliance_dishwasher', height: 820 }, cabinet), true);
   assert.equal(canEmbedAppliance({ ...oven, type: 'appliance_fridge', height: 2000, depth: 650 }, { ...cabinet, type: 'wardrobe', height: 2200, depth: 650 }), true);
 });
@@ -24,4 +26,15 @@ test('rejects incompatible, undersized, and occupied cabinets', () => {
 test('embedded appliance survives scene migration', () => {
   const saved = { ...cabinet, embeddedAppliance: { type: oven.type, width: oven.width, depth: oven.depth, height: oven.height } };
   assert.deepEqual(toLegacyObject(migrateLegacyObject(saved)).embeddedAppliance, saved.embeddedAppliance);
+});
+
+test("a washer fits the laundry niche only with enough space on all axes", () => {
+  const host = { type: "wardrobe", variant: "ba-laundry", section: "bathroom", width: 700, height: 2200, depth: 650 };
+  const washer = { type: "appliance_washer", width: 600, height: 850, depth: 600 };
+  assert.equal(canEmbedAppliance(washer, host), true);
+  assert.equal(canEmbedAppliance(washer, cabinet), false);
+  for (const changes of [{width: 660}, {depth: 660}, {height: 910}]) {
+    assert.equal(canEmbedAppliance({ ...washer, ...changes }, host), false);
+  }
+  assert.equal(canEmbedAppliance(washer, { ...host, embeddedAppliance: washer }), false);
 });

@@ -888,10 +888,16 @@ html.is-scene-immersive .planner-controls,
 html.is-scene-immersive .preview-header,
 html.is-scene-immersive .planner-tabs,
 html.is-scene-immersive .viewer-help,
-html.is-scene-immersive .viewer-badge,
+html.is-scene-immersive .viewer-badge:not(.shows-elevation),
 html.is-scene-immersive .planner-diagnostics {
   visibility: hidden !important;
   pointer-events: none !important;
+}
+.viewer-badge.shows-elevation {
+  pointer-events: none;
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+  top: max(.9rem, env(safe-area-inset-top));
 }
 #room3d.is-scene-immersive {
   position:fixed !important;

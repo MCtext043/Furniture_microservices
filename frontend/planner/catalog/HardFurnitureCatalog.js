@@ -76,7 +76,7 @@ const KITCHEN_VARIATIONS = [
 
 const WARDROBE_VARIATIONS = [
   make("w-mirror-double", "wardrobe", "wardrobe", "Шкаф с двумя зеркальными фасадами", [1600, 600, 2300], { texture: "mdf_film_gloss", handles: 2 }),
-  make("w-four-door", "wardrobe", "wardrobe", "Четырёхстворчатый шкаф", [2400, 600, 2400], { handles: 4 }),
+  make("w-four-door", "wardrobe", "wardrobe", "Четырёхстворчатый шкаф", [2400, 600, 2400], { doorCount: 4, handles: 4 }),
   make("w-sliding-three", "wardrobe", "wardrobe_sliding", "Шкаф-купе с тремя дверями", [2700, 650, 2400], { texture: "wood_dark_oak", handles: 3 }),
   make("w-sliding-mirror", "wardrobe", "wardrobe_sliding", "Шкаф-купе с зеркальными дверями", [2200, 650, 2400], { texture: "mdf_film_gloss", handles: 2 }),
   make("w-open-double", "wardrobe", "shelf", "Открытая гардеробная секция с двумя штангами", [1600, 550, 2400]),
@@ -106,7 +106,8 @@ export const HARD_FURNITURE_LIBRARY = Object.freeze([
   make("k-base-drawers", "kitchen", "cabinet", "Нижний шкаф с выдвижными ящиками", [600, 560, 850], { texture: "mdf_film_matte", countertop: "skif", drawers: 3, handles: 3 }),
   make("k-sink", "kitchen", "cabinet", "Шкаф под мойку", [800, 560, 850], { texture: "mdf_film_matte", countertop: "skif", drawers: 0, handles: 2 }),
   make("k-oven-base", "kitchen", "cabinet", "Тумба под духовой шкаф", [600, 560, 850], { texture: "mdf_film_matte", countertop: "skif", drawers: 1, handles: 1 }),
-  make("k-corner-base", "kitchen", "cabinet", "Угловой нижний шкаф", [900, 900, 850], { texture: "mdf_film_matte", countertop: "skif", drawers: 0, handles: 1 }),
+  make("k-corner-base", "kitchen", "cabinet", "Угловой нижний шкаф правый", [900, 900, 850], { texture: "mdf_film_matte", countertop: "skif", drawers: 0, handles: 1 }),
+  make("k-corner-base-left", "kitchen", "cabinet", "Угловой нижний шкаф левый", [900, 900, 850], { texture: "mdf_film_matte", countertop: "skif", drawers: 0, handles: 1 }),
   make("k-blind-corner", "kitchen", "cabinet", "Шкаф глухого угла", [1000, 560, 850], { texture: "mdf_film_matte", countertop: "skif", drawers: 0, handles: 1 }),
   make("k-bottle-pullout", "kitchen", "cabinet", "Выдвижная бутылочница", [200, 560, 850], { texture: "mdf_film_matte", countertop: "skif", drawers: 1, handles: 1 }),
   make("k-open-base", "kitchen", "shelf", "Открытая нижняя секция", [600, 560, 850], { texture: "mdf_film_matte", countertop: "skif" }),
@@ -123,6 +124,10 @@ export const HARD_FURNITURE_LIBRARY = Object.freeze([
   ...KITCHEN_VARIATIONS,
 
   // Гостиная.
+  make("l-sofa-module", "living", "sofa", "Модуль дивана одноместный", [900, 900, 850], { texture: "fabric_gray" }),
+  make("l-sofa-double", "living", "sofa", "Модуль дивана двухместный", [1600, 900, 850], { texture: "fabric_gray" }),
+  make("l-sofa-corner-right", "living", "sofa", "Модуль дивана угловой правый", [900, 900, 850], { texture: "fabric_gray" }),
+  make("l-sofa-corner-left", "living", "sofa", "Модуль дивана угловой левый", [900, 900, 850], { texture: "fabric_gray" }),
   make("l-tv", "living", "cabinet", "ТВ-тумба", [1600, 420, 520], { drawers: 2, handles: 2 }),
   make("l-sideboard", "living", "cabinet", "Буфет с ящиками", [1400, 450, 1100], { drawers: 3, handles: 5 }),
   make("l-display", "living", "wardrobe", "Шкаф-витрина", [900, 420, 2000], { texture: "mdf_film_gloss" }),
@@ -134,9 +139,9 @@ export const HARD_FURNITURE_LIBRARY = Object.freeze([
   make("l-console", "living", "table", "Консольный стол", [1100, 350, 800]),
 
   // Гардеробная.
-  make("w-single", "wardrobe", "wardrobe", "Одностворчатый шкаф", [600, 600, 2300]),
-  make("w-double", "wardrobe", "wardrobe", "Двухстворчатый шкаф", [1200, 600, 2300]),
-  make("w-triple", "wardrobe", "wardrobe", "Трёхстворчатый шкаф", [1800, 600, 2300]),
+  make("w-single", "wardrobe", "wardrobe", "Одностворчатый шкаф", [600, 600, 2300], { doorCount: 1, handles: 1 }),
+  make("w-double", "wardrobe", "wardrobe", "Двухстворчатый шкаф", [1200, 600, 2300], { doorCount: 2, handles: 2 }),
+  make("w-triple", "wardrobe", "wardrobe", "Трёхстворчатый шкаф", [1800, 600, 2300], { doorCount: 3, handles: 3 }),
   make("w-sliding", "wardrobe", "wardrobe_sliding", "Шкаф-купе", [2200, 650, 2400], { texture: "wood_dark_oak" }),
   make("w-corner", "wardrobe", "wardrobe_corner", "Угловой гардеробный шкаф", [1200, 1200, 2400]),
   make("w-open", "wardrobe", "shelf", "Открытая гардеробная секция", [1000, 550, 2400]),
@@ -174,3 +179,55 @@ export const HARD_FURNITURE_LIBRARY = Object.freeze([
   make("o-wall", "office", "cabinet", "Навесной офисный шкаф", [1000, 350, 600], { y: 1450, drawers: 0, handles: 2 }),
   make("o-meeting", "office", "table", "Стол для переговоров", [2400, 1100, 750]),
 ].map(Object.freeze));
+
+// Use catalog identity, never the current Y coordinate: a floor item on a
+// support does not become wall-mounted. Static picker entries have no SKU.
+const wallVariants = new Map(HARD_FURNITURE_LIBRARY.filter(entry => entry.y > 0)
+  .map(entry => [entry.variant, entry.type]));
+const wallTypes = new Set(["bathroom_mirror", "bathroom_sink", "appliance_hood",
+  "kitchen.wall_cabinet", "kitchen.corner_wall"]);
+
+export function isWallMounted(item) {
+  if (!item?.type) return false;
+  if (wallTypes.has(item.type) || wallVariants.get(item.variant) === item.type) return true;
+  // The original kitchen picker saved its upper cabinet without a variant.
+  return !item.variant && item.type === "cabinet" && item.section === "kitchen" &&
+    item.depth === 340 && item.height === 720 && !item.drawers;
+}
+
+export const CORNER_DEPTH = 560;
+
+// Viewed from the front. Each corner has an incoming side and a return.
+export function cornerSide(item) {
+  switch (item.variant) {
+    case "k-corner-base-left":
+    case "l-sofa-corner-left": return -1;
+    case "k-corner-base":
+    case "k-special-sink-corner":
+    case "k-special-corner-drawer":
+    case "l-sofa-corner-right": return 1;
+    default: return 0;
+  }
+}
+
+// Reserve the full rear arm of an L-shaped cabinet for the bowl and mixer.
+// Their local origin is also used to check clearance under wall cabinets.
+export function sinkOrigin(item) {
+  const side = cornerSide(item);
+  if (!side || Math.min(item.width, item.depth) < CORNER_DEPTH + 120) return { x: 0, z: 0 };
+  return { x: side * (item.width - CORNER_DEPTH) / 2, z: (CORNER_DEPTH - item.depth) / 2 };
+}
+
+// Catalog heights refer to the case or work surface. Include fixed fittings
+// when checking overhead clearance without changing saved dimensions/pricing.
+export function overallHeight(item) {
+  const h = Math.max(Number(item.height) || 1, 1);
+  if (item.variant === "w-dressing-table") return h * 1.65;
+  if (item.variant === "b-vanity") return h + 12 + Math.min(item.width * .42, h * .56);
+  if (item.type === "bathroom_sink" || item.type === "bath_vanity") {
+    const basinH = item.type === "bath_vanity" ? h * .177 : h;
+    const depth = item.type === "bath_vanity" ? item.depth * .91 : item.depth;
+    return h - basinH * .27 + Math.min(186, depth * .4) + 8;
+  }
+  return h;
+}

@@ -105,8 +105,14 @@
     const size = sourceCanvas.width;
     const src = sourceCanvas.getContext("2d").getImageData(0, 0, size, size);
     const out = new ImageData(size, size);
-    for (let y = 1; y < size - 1; y++) {
-      for (let x = 1; x < size - 1; x++) {
+    // A black border in a repeating normal map produces bright lines on long worktops.
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        if (x === 0 || y === 0 || x === size - 1 || y === size - 1) {
+          out.data.set([128, 128, 255, 255], idx);
+          continue;
+        }
         const l = canvasLuminance(src.data, size, x - 1, y);
         const r = canvasLuminance(src.data, size, x + 1, y);
         const u = canvasLuminance(src.data, size, x, y - 1);
@@ -115,7 +121,6 @@
         const ny = (u - d) * strength;
         const nz = 1;
         const len = Math.hypot(nx, ny, nz) || 1;
-        const idx = (y * size + x) * 4;
         out.data[idx] = ((nx / len) * 0.5 + 0.5) * 255;
         out.data[idx + 1] = ((ny / len) * 0.5 + 0.5) * 255;
         out.data[idx + 2] = ((nz / len) * 0.5 + 0.5) * 255;
@@ -650,12 +655,25 @@
     const facadeDepth = Math.max(16, panelTh * 0.72);
     const gap = 4;
 
-    addPanel(group, w - panelTh * 1.5, kickH, panelTh * 1.4, materials.body, 0, kickH / 2, d / 2 - panelTh * 1.8, 1);
+    addPanel(group, w, kickH, panelTh * 1.4, materials.body, 0, kickH / 2, d / 2 - panelTh * 1.8, 1);
     addPanel(group, panelTh, bodyH, d, materials.body, -w / 2 + panelTh / 2, kickH + bodyH / 2, 0);
     addPanel(group, panelTh, bodyH, d, materials.body, w / 2 - panelTh / 2, kickH + bodyH / 2, 0);
     addPanel(group, innerW, panelTh, d, materials.body, 0, h - panelTh / 2, 0);
     addPanel(group, innerW, panelTh, d, materials.body, 0, kickH + panelTh / 2, 0);
     addPanel(group, innerW, bodyH - panelTh * 1.5, 7, materials.back, 0, kickH + bodyH / 2, -d / 2 + 5, 0.6);
+
+    const doors = item.doorCount || ({ "w-single": 1, "w-double": 2, "w-triple": 3, "w-four-door": 4 })[item.variant];
+    if (doors && item.section === "wardrobe" && !item.drawers) {
+      const span = w / doors;
+      for (let i = 0; i < doors; i++) {
+        const x = -w / 2 + span * (i + 0.5);
+        const handleX = x + (i % 2 ? -1 : 1) * (span / 2 - 38);
+        addPanel(group, span - gap, bodyH - gap, facadeDepth, materials.facade,
+          x, kickH + bodyH / 2, frontZ, 1.4);
+        addHandleBar(group, handleX, kickH + bodyH * 0.45, frontZ + facadeDepth * 0.9, true, materials.handles);
+      }
+      return finishFurnitureGroup(group, w, h, d);
+    }
 
     const lowerDoorH = clamp(bodyH * 0.2, 60, 480);
     const drawerH = clamp(bodyH * 0.105, 42, 230);
@@ -681,6 +699,35 @@
     const shelfY = topDoorBottom + topDoorH * 0.55;
     addPanel(group, innerW, panelTh, d - panelTh * 2, materials.interior, 0, shelfY, -panelTh * 0.2, 1.2);
     addPanel(group, panelTh, topDoorH, d - panelTh * 2, materials.interior, 0, topDoorBottom + topDoorH / 2, -panelTh * 0.2, 1.2);
+    return finishFurnitureGroup(group, w, h, d);
+  }
+
+  function buildModularSofa(arms, w, h, d, materials) {
+    const group = new THREE.Group();
+    const leg = h * 0.09, seat = h * 0.48, pad = h * 0.15;
+    const back = d * 0.2, arm = Math.min(140, w * 0.15);
+    const left = arms.corner < 0 ? back : !arms.corner && arms.left ? arm : 0;
+    const right = arms.corner > 0 ? back : !arms.corner && arms.right ? arm : 0;
+    const count = w > 1250 ? 2 : 1;
+    const span = (w - left - right) / count;
+    const base = cloneMaterialTone(materials.body, 0.9);
+    addPanel(group, w - 4, seat - pad - leg, d - 24, base, 0, (leg + seat - pad) / 2, 0, 10);
+    for (let i = 0; i < count; i++) {
+      const x = -w / 2 + left + span * (i + 0.5);
+      addPanel(group, span - 8, pad, d - back - 8, materials.facade, x, seat - pad / 2, back / 2, 24);
+      addPanel(group, span - 8, h - seat + pad, back - 4, materials.facade, x, (h + seat - pad) / 2, (back - d) / 2, 28);
+    }
+    for (const sign of [-1, 1]) {
+      const size = sign < 0 ? left : right;
+      if (size) {
+        const top = arms.corner ? h : h * 0.68;
+        addPanel(group, size - 6, top - seat + pad, d - 6, materials.body,
+          sign * (w - size) / 2, (top + seat - pad) / 2, 0, 24);
+      }
+      for (const end of [-1, 1]) {
+        addPanel(group, 52, leg, 52, materials.handles, sign * (w / 2 - 80), leg / 2, end * (d / 2 - 80), 4);
+      }
+    }
     return finishFurnitureGroup(group, w, h, d);
   }
 
@@ -1110,7 +1157,7 @@
     const appliance = item.embeddedAppliance;
     const panelTh = clamp(materials.body?.userData?.materialDefinition?.thicknessMm || 18, 16, 22);
     const tall = h >= 1500;
-    const kickH = appliance.type === "appliance_dishwasher" ? 20 : tall ? 55 : 90;
+    const kickH = item.wallMounted ? 0 : appliance.type === "appliance_dishwasher" ? 20 : tall ? 55 : 90;
     const innerW = Math.max(100, w - panelTh * 2 - 8);
     const innerD = Math.max(100, d - panelTh - 16);
     const applianceW = Math.min(Number(appliance.width) || innerW, innerW);
@@ -1141,7 +1188,7 @@
     });
     applianceGroup.position.set(0, baseY, d / 2 - applianceD / 2 - 12);
     group.add(applianceGroup);
-    if (!tall && appliance.type !== "appliance_hood_builtin") {
+    if (!item.wallMounted && !tall && appliance.type !== "appliance_hood_builtin") {
       const cap = panelMesh(w + 18, 30, d + 14, materials.countertop, { radiusMm: 2 });
       cap.position.set(0, h - 12, 0);
       group.add(cap);
@@ -1160,6 +1207,7 @@
     if (["wardrobe", "wardrobe_sliding", "wardrobe_corner"].includes(item.type)) {
       return decorateHardFurnitureVariant(buildWardrobeGroup(item, w, h, d, materialSet), item, w, h, d, materialSet);
     }
+    if (item.sofaArms) return buildModularSofa(item.sofaArms, w, h, d, materialSet);
     if (item.type === "sofa" || item.type === "armchair") {
       return buildSofaGroup(item, w, h, d, materialSet);
     }
@@ -1181,7 +1229,7 @@
     const panelTh = clamp(bodyDef.thicknessMm || 18, 16, 22);
     const edgeTh = clamp(bodyDef.edgeThicknessMm || 1, 1, 2);
     const backTh = item.type === "wardrobe" ? 8 : 6;
-    const kickH = item.type === "wardrobe" ? 0 : 90;
+    const kickH = item.wallMounted || item.type === "wardrobe" ? 0 : 90;
     const bodyH = h - kickH;
     const innerW = Math.max(140, w - panelTh * 2);
     const innerD = Math.max(180, d - panelTh - 24);
@@ -1222,7 +1270,7 @@
         shelf.position.set(0, y, panelTh * 0.12);
         group.add(shelf);
       }
-      if (item.type === "shelf" && innerW > 650) {
+      if (item.variant === "l-asymmetric" && innerW > 650) {
         const dividerH = bodyH - panelTh * 2;
         [-1, 1].forEach((side) => {
           const divider = panelMesh(panelTh * 0.9, dividerH * 0.46, innerD, materialSet.interior, { radiusMm: 1.2 });
@@ -1272,7 +1320,7 @@
         addHandleBar(group, side * (doorW / 2 - 28), kickH + bodyH / 2, d / 2 + panelTh * 0.96, true, materialSet.handles);
       });
     } else if (item.type === "cabinet" && drawerCount === 0) {
-      const doorCount = Math.max(1, Math.min(4, Number(item.doorCount) || 1));
+      const doorCount = Math.max(1, Math.min(4, Number(item.doorCount) || (item.wallMounted && item.handles === 2 ? 2 : 1)));
       const doorGap = 3;
       const doorW = (w - panelTh * 0.7 - doorGap * (doorCount - 1)) / doorCount;
       for (let index = 0; index < doorCount; index += 1) {
@@ -1280,7 +1328,10 @@
         const door = panelMesh(doorW, bodyH - panelTh * 0.8, Math.max(16, panelTh * 0.65), materialSet.facade, { radiusMm: 1.4 });
         door.position.set(x, kickH + bodyH / 2, d / 2 + facadeOffset);
         group.add(door);
-        addHandleBar(group, x + doorW * 0.34, kickH + bodyH * 0.62, d / 2 + panelTh * 0.96, true, materialSet.handles);
+        const handleX = item.wallMounted ? x + (index % 2 ? -1 : 1) * (doorW / 2 - 35) : x + doorW * 0.34;
+        if (!item.wallMounted || !item.variant?.includes("lift")) {
+          addHandleBar(group, handleX, item.wallMounted ? Math.min(105, bodyH / 2) : kickH + bodyH * 0.62, d / 2 + panelTh * 0.96, true, materialSet.handles);
+        }
       }
     }
 
@@ -1291,7 +1342,7 @@
       group.add(edgeTop);
     }
 
-    if (item.type === "cabinet" && !/wall|hood/.test(String(item.variant || ""))) {
+    if (item.type === "cabinet" && !item.wallMounted && !/wall|hood/.test(String(item.variant || ""))) {
       const capThickness = clamp(panelTh * 1.45, 24, 34);
       const cap = panelMesh(w + 18, capThickness, d + 14, materialSet.countertop.clone(), { radiusMm: 2 });
       cap.position.set(0, h - capThickness / 2 + 3, 0);

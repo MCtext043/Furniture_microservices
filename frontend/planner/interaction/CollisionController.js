@@ -1,3 +1,6 @@
+import { isWallMounted, overallHeight, sinkOrigin } from "../catalog/HardFurnitureCatalog.js";
+import { getRotatedFootprint } from "./Transform3D.js";
+
 function axes(rect) {
   const angle = (Number(rect.rotationY) || 0) * Math.PI / 180;
   return [{ x: Math.cos(angle), z: Math.sin(angle) }, { x: -Math.sin(angle), z: Math.cos(angle) }];
@@ -10,26 +13,159 @@ function corners(rect, clearance = 0) {
 
 const projection = (points, axis) => points.reduce((range, p) => ({ min: Math.min(range.min, p.x*axis.x+p.z*axis.z), max: Math.max(range.max, p.x*axis.x+p.z*axis.z) }), { min: Infinity, max: -Infinity });
 
+// A hanging cabinet can clear the worktop and still hit the mixer above it.
+// Keep the extra clearance local to the tap, leaving the rest of the run usable.
+export function collisionTop(item, other) {
+  const top = (Number(item.y) || 0) + overallHeight(item);
+  if (!item.variant?.startsWith("k-") || !isWallMounted(other)) return top;
+  if (item.variant === "k-base-cooktop") return top + 9;
+  if (!item.variant.includes("sink") || item.embeddedAppliance || item.width < 220) return top;
+  const [across, forward] = axes(item);
+  const relative = corners(other).map(p => ({ x: p.x - item.x, z: p.z - item.z }));
+  const x = projection(relative, across);
+  const z = projection(relative, forward);
+  const { x: tapX, z: front } = sinkOrigin(item);
+  const tap = front - 28 - Math.min(item.depth - 170, 380) / 2;
+  return x.min < tapX + 30 && x.max > tapX - 30 && z.min < tap + 175 && z.max > tap - 25 ? top + 290 : top + 5;
+}
+
 export function intersectsOriented(a, b, clearance = 0) {
   const aMinY = Number(a.y) || 0;
   const bMinY = Number(b.y) || 0;
-  const aMaxY = aMinY + Math.max(Number(a.height) || 1, 1);
-  const bMaxY = bMinY + Math.max(Number(b.height) || 1, 1);
+  const aMaxY = collisionTop(a, b);
+  const bMaxY = collisionTop(b, a);
   if (aMaxY + clearance / 2 <= bMinY - clearance / 2 || bMaxY + clearance / 2 <= aMinY - clearance / 2) return false;
   const ac = corners(a, clearance / 2); const bc = corners(b, clearance / 2);
-  return [...axes(a), ...axes(b)].every((axis) => { const pa=projection(ac,axis); const pb=projection(bc,axis); return pa.max > pb.min && pb.max > pa.min; });
+  // Rotating two faces in contact can leave a sub-micron projection error.
+  return [...axes(a), ...axes(b)].every((axis) => {
+    const pa = projection(ac, axis);
+    const pb = projection(bc, axis);
+    return pa.max - pb.min > 1e-6 && pb.max - pa.min > 1e-6;
+  });
 }
 
 export function findCollisions(subject, placements, clearance = 0) {
   return placements.filter((other) => other.id !== subject.id && intersectsOriented(subject, other, clearance));
 }
 
-/** Place a dragged object on the floor or on top of every object under its footprint. */
-export function resolvePlanarPlacement(subject, placements, room) {
+/** Wall mounting and embedding are handled separately. Contact never lifts a floor item. */
+export function resolvePlanarPlacement(subject, placements = [], room) {
+  if (isWallMounted(subject) || overallHeight(subject) > room.height) return null;
   const floor = { ...subject, y: 0 };
-  const supports = (placements || []).filter((other) => other.id !== subject.id &&
-    intersectsOriented({ ...floor, height: 1 }, { ...other, y: 0, height: 1 }));
-  floor.y = supports.reduce((top, other) => Math.max(top, (Number(other.y) || 0) + (Number(other.height) || 0)), 0);
-  if (floor.y + (Number(floor.height) || 0) > (Number(room?.height) || 0)) return null;
-  return findCollisions(floor, placements || [], 0).length ? null : floor;
+  const { width, depth } = getRotatedFootprint(floor);
+  if (floor.x < width / 2 - 1e-6 || floor.x > room.width - width / 2 + 1e-6 ||
+      floor.z < depth / 2 - 1e-6 || floor.z > room.length - depth / 2 + 1e-6) return null;
+  return placements.some(other => other.id !== floor.id && intersectsOriented(floor, other)) ? null : floor;
+}
+
+// Sweep the footprint over the entire pointer step. Checking only the end
+// position would let a fast drag skip straight through a narrow obstacle.
+function firstContact(item, dx, dz, objects) {
+  const start = corners(item);
+  let hit = null;
+  for (const other of objects) {
+    if (item.id === other.id || collisionTop(item, other) <= (other.y || 0)) continue;
+    const obstacle = corners(other);
+    let enter = -Infinity, leave = Infinity, normal;
+    for (const axis of [...axes(item), ...axes(other)]) {
+      const a = projection(start, axis), b = projection(obstacle, axis);
+      const speed = dx * axis.x + dz * axis.z;
+      if (Math.abs(speed) < 1e-8) {
+        if (a.max <= b.min + 1e-6 || b.max <= a.min + 1e-6) {
+          leave = -Infinity;
+          break;
+        }
+        continue;
+      }
+      const t1 = (b.min - a.max) / speed, t2 = (b.max - a.min) / speed;
+      if (Math.min(t1, t2) > enter) {
+        enter = Math.min(t1, t2);
+        normal = axis;
+      }
+      leave = Math.min(leave, Math.max(t1, t2));
+    }
+    if (enter >= -1e-8 && enter < leave && enter < (hit?.time ?? 1)) {
+      hit = { time: Math.max(0, enter), normal };
+    }
+  }
+  return hit;
+}
+
+function earliestContact(items, dx, dz, others) {
+  let hit = null;
+  for (const item of items) {
+    const next = firstContact(item, dx, dz, others);
+    if (next && (!hit || next.time < hit.time)) hit = next;
+  }
+  return hit;
+}
+
+// All parts stop at the first contact and slide by the same amount.
+export function sweepFloorGroup(items, target, others) {
+  const dx = target.x - items[0].x, dz = target.z - items[0].z;
+  const hit = earliestContact(items, dx, dz, others);
+  if (!hit) return null;
+  const contact = items.map(item => ({ ...item, x: item.x + dx * hit.time, z: item.z + dz * hit.time }));
+  const { normal } = hit;
+  const dot = dx * normal.x + dz * normal.z;
+  const sx = (dx - dot * normal.x) * (1 - hit.time);
+  const sz = (dz - dot * normal.z) * (1 - hit.time);
+  const t = earliestContact(contact, sx, sz, others)?.time ?? 1;
+  return contact.map(item => ({ ...item, x: item.x + sx * t, z: item.z + sz * t }));
+}
+
+export function dragOnFloor(current, target, objects, room) {
+  const swept = sweepFloorGroup([{ ...current, y: 0 }], target, objects);
+  return resolvePlanarPlacement(swept?.[0] || target, objects, room);
+}
+
+/** Search only when inserting an item. A drag must never teleport to a vacant spot. */
+export function findFreeFloorPlacement(item, objects, room) {
+  const direct = resolvePlanarPlacement(item, objects, room);
+  if (direct) return direct;
+  const { width, depth } = getRotatedFootprint(item);
+  const xs = new Set([item.x, width / 2, room.width - width / 2]);
+  const zs = new Set([item.z, depth / 2, room.length - depth / 2]);
+  for (const other of objects) {
+    if (other.id === item.id || collisionTop(item, other) <= (other.y || 0)) continue;
+    const size = getRotatedFootprint(other);
+    for (const side of [-1, 1]) {
+      xs.add(other.x + side * (size.width + width) / 2);
+      zs.add(other.z + side * (size.depth + depth) / 2);
+    }
+  }
+  const nearest = (values, origin) => [...values].sort((a, b) => Math.abs(a - origin) - Math.abs(b - origin));
+  const offsets = nearest(xs, item.x);
+  let best = null, distance = Infinity;
+  for (const z of nearest(zs, item.z)) {
+    if (Math.abs(z - item.z) >= distance) break;
+    for (const x of offsets) {
+      const gap = Math.hypot(x - item.x, z - item.z);
+      if (gap >= distance) break;
+      const candidate = resolvePlanarPlacement({ ...item, x, z }, objects, room);
+      if (candidate) {
+        best = candidate;
+        distance = gap;
+        break;
+      }
+    }
+  }
+  return best;
+}
+
+// Old scenes can contain furniture lifted by the former auto-stacking rule.
+// Only change the in-memory layout, preserving every item if the room is full.
+export function restoreFloorPlacements(objects, room) {
+  let moved = 0, unplaced = 0;
+  for (const item of objects) {
+    if (!item.y || isWallMounted(item)) continue;
+    const placement = findFreeFloorPlacement(item, objects, room);
+    if (placement) {
+      Object.assign(item, placement);
+      moved++;
+    } else {
+      unplaced++;
+    }
+  }
+  return { moved, unplaced };
 }

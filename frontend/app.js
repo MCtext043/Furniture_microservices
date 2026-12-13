@@ -5,12 +5,19 @@ import { serializeScene } from "/planner-modules/persistence/SceneSerializer.js"
 import { RenderScheduler } from "/planner-modules/core/RenderScheduler.js";
 import { ResourceManager } from "/planner-modules/core/ResourceManager.js";
 import { HistoryManager } from "/planner-modules/interaction/HistoryManager.js";
-import { findCollisions, resolvePlanarPlacement } from "/planner-modules/interaction/CollisionController.js";
+import { dragOnFloor, findCollisions, findFreeFloorPlacement, resolvePlanarPlacement, restoreFloorPlacements } from "/planner-modules/interaction/CollisionController.js";
+import {
+  assemblies, detachModule, isKitchenBase, kitchenRuns, moduleKind,
+  moveAssembly, placeModule, sofaArms,
+} from "/planner-modules/interaction/AssemblyLayout.js";
+import { buildCatalogModel } from "/planner-modules/furniture/CatalogGeometry.js";
+import { buildKitchenBase } from "/planner-modules/furniture/KitchenGeometry.js";
 import { PlannerDiagnostics } from "/planner-modules/core/PlannerDiagnostics.js";
 import { ModelAssetLoader } from "/planner-modules/furniture/ModelAssetLoader.js";
 import { canEmbedAppliance, findEmbeddableHost } from "/planner-modules/furniture/EmbeddedAppliance.js";
 import { clampPlacementToRoom } from "/planner-modules/interaction/Transform3D.js";
-import { HARD_FURNITURE_CATEGORIES, HARD_FURNITURE_LIBRARY } from "/planner-modules/catalog/HardFurnitureCatalog.js?v=20261026-furniture-catalog";
+import { HARD_FURNITURE_CATEGORIES, HARD_FURNITURE_LIBRARY, cornerSide, isWallMounted, overallHeight } from "/planner-modules/catalog/HardFurnitureCatalog.js";
+import { moveOnWall, placeOnWall, wallFor } from "/planner-modules/interaction/WallPlacement.js";
 import { CostQuoteController } from "/planner-modules/pricing/CostQuoteController.js";
 import { DEFAULT_SPREADSHEET_PRICING, estimateSpreadsheetPrices, quantitiesFromScene } from "/planner-modules/pricing/SpreadsheetPricing.js";
 import { catalogThumbnailSvg } from "/planner-modules/catalog/CatalogThumbnail.js";
@@ -53,7 +60,7 @@ const state = {
   drag: { active: false, id: null, startX: 0, startY: 0, baseX: 0, baseZ: 0, scale: 1, wrapEl: null, chipEl: null },
   rotate: { active: false, id: null, centerX: 0, centerY: 0, startAngle: 0, baseRotation: 0, scale: 1, wrapEl: null, chipEl: null },
   cameraDrag: { active: false, startX: 0, startY: 0, moved: false, mode: "orbit", pendingTheta: 0, pendingPhi: 0, raf: 0, pointers: new Map(), pinchDistance: 0, pinchCenter: null, pinching: false },
-  transform3d: { axis: null, active: false, pointerId: null, id: null, startPoint: null, startOrigin: null, startItem: null, historyBefore: null, moved: false },
+  transform3d: { plane: null, active: false, pointerId: null, id: null, startPoint: null, startItem: null, historyBefore: null, moved: false },
   lastCutResult: null,
   cuttingQuoteCache: null,
   selectedCutJobId: null,
@@ -2016,6 +2023,13 @@ const furnitureMaterialSetCache = new Map();
 
 function buildFurnitureMaterialSet(item, texturePreset) {
   const customColor = normalizeColorHex(item.customColor);
+  const kitchen = isKitchenBase(item);
+  const countertopKey = countertopTextureKey(item.countertopType || (kitchen ? "skif" : ""));
+  const preset = texturePresets[countertopKey];
+  const worktop = preset && (kitchen || !customColor)
+    ? createSurfaceMaterialForPanel(preset.material, countertopKey, preset.color,
+        kitchen ? 1000 : item.width, kitchen ? 1000 : item.depth, "horizontal")
+    : null;
   if (customColor) {
     const selected = new THREE.MeshStandardMaterial({ color: customColor, roughness: 0.7, metalness: 0.03 });
     const caseFurniture = item.type === "wardrobe" || item.type === "cabinet";
@@ -2027,7 +2041,7 @@ function buildFurnitureMaterialSet(item, texturePreset) {
       facade: selected.clone(),
       edge: body.clone(),
       back: new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.82, metalness: 0 }),
-      countertop: selected.clone(),
+      countertop: worktop || selected.clone(),
       handles: new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.28, metalness: 0.94 }),
       interior: body.clone(),
     };
@@ -2049,11 +2063,7 @@ function buildFurnitureMaterialSet(item, texturePreset) {
   const interior = caseFurniture ? neutralHorizontal : selectedHorizontal;
   const edge = caseFurniture ? neutralVertical.clone() : selectedVertical.clone();
   const back = createSurfaceMaterialForPanel("board", "board_white", 0xffffff, width, height, "vertical");
-  const countertopKey = countertopTextureKey(item.countertopType);
-  const countertopPreset = countertopKey ? texturePresets[countertopKey] : null;
-  const countertop = countertopPreset
-    ? createSurfaceMaterialForPanel(countertopPreset.material, countertopKey, countertopPreset.color, width, depth, "horizontal")
-    : selectedHorizontal;
+  const countertop = worktop || selectedHorizontal;
   const handles = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.26, metalness: 0.96 });
   return { body, facade, edge, back, countertop, handles, interior };
 }
@@ -2061,11 +2071,18 @@ function buildFurnitureMaterialSet(item, texturePreset) {
 function createFurnitureMaterialSet(item, texturePreset) {
   const key = JSON.stringify([
     item.type, item.texture, item.customColor, item.width, item.depth, item.height,
-    item.countertopType, texturePreset.material, texturePreset.color,
+    item.countertopType, isKitchenBase(item), texturePreset.material, texturePreset.color,
   ]);
   const cached = furnitureMaterialSetCache.get(key);
   if (cached) return cached;
   const materialSet = buildFurnitureMaterialSet(item, texturePreset);
+  if (isKitchenBase(item)) {
+    materialSet.facade.vertexColors = true;
+    // Limit the flat environment reflection so the sides and recesses stay readable.
+    for (const material of [materialSet.facade, materialSet.body, materialSet.countertop]) {
+      material.envMapIntensity = 0.38;
+    }
+  }
   new Set(Object.values(materialSet).filter(Boolean)).forEach((material) => {
     material.userData = { ...(material.userData || {}), sharedFurnitureMaterial: true };
   });
@@ -2191,6 +2208,7 @@ function initRoom3D() {
   const height = Math.max(320, Math.round(host.getBoundingClientRect().height) || 540);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xf3efe8);
+  scene.userData.plannerRoom = true;
 
   // near=20mm keeps close-up zoom usable while avoiding an extreme near/far ratio; far=30000mm
   // comfortably covers even oversized rooms. Combined with logarithmicDepthBuffer above, this
@@ -2227,7 +2245,7 @@ function initRoom3D() {
   light.castShadow = true;
   light.shadow.mapSize.set(1024, 1024);
   light.shadow.bias = -0.00012;
-  light.shadow.normalBias = 0.015;
+  light.shadow.normalBias = 3;
   light.shadow.radius = 2.6;
   scene.add(light);
   const fill = new THREE.DirectionalLight(0xe6edf7, 0.52);
@@ -2269,7 +2287,7 @@ function initRoom3D() {
   };
   const resourceManager = new ResourceManager();
   const diagnostics = new PlannerDiagnostics(renderer);
-  state.three = { scene, camera, renderer, roomGroup, furnitureGroup, dimensionManager, host, orbit, objectGroups: new Map(), resourceManager, diagnostics };
+  state.three = { scene, camera, renderer, light, roomGroup, furnitureGroup, dimensionManager, host, orbit, objectGroups: new Map(), resourceManager, diagnostics };
   state.three.renderScheduler = new RenderScheduler(() => {
     if (!state.three) return;
     dimensionManager?.update(camera, renderer);
@@ -2421,6 +2439,12 @@ function furnitureAtPointer(event, canvas) {
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointerVector(event, canvas), state.three.camera);
   const hit = raycaster.intersectObjects(state.three.furnitureGroup.children, true)[0];
+  const spans = hit?.object.userData.spans;
+  if (spans) {
+    const localX = hit.object.parent.worldToLocal(hit.point.clone()).x;
+    const owner = spans.find(span => localX <= span.right) || spans.at(-1);
+    return state.three.objectGroups.get(owner.id);
+  }
   let object = hit?.object || null;
   while (object && object.parent !== state.three.furnitureGroup) object = object.parent;
   return object?.userData?.objectId ? object : null;
@@ -2437,25 +2461,66 @@ function select3DObject(id) {
   requestRoom3DRender();
 }
 
+function originalAssembly(item, before) {
+  if (!moduleKind(item)) return null;
+  const objects = before.objects3d;
+  const original = objects.find(other => other.id === item.id);
+  return assemblies(objects, original).get(item.id) || [original];
+}
+
+function resolveSinglePlacement(item, objects, drag = false) {
+  if (isWallMounted(item)) return moveOnWall(item, objects, state.roomConfig, drag);
+  if (drag) {
+    const current = objects.find(other => other.id === item.id);
+    return dragOnFloor(current, item, objects, state.roomConfig);
+  }
+  return resolvePlanarPlacement(item, objects, state.roomConfig);
+}
+
+function applyMovement(next, run, scale, drag = false) {
+  const moved = run
+    ? moveAssembly(run, next, state.objects3d, state.roomConfig, true, drag)
+    : [resolveSinglePlacement(next, state.objects3d, drag)];
+  if (!moved?.[0]) return false;
+  for (const placement of moved) {
+    const item = state.objects3d.find(other => other.id === placement.id);
+    Object.assign(item, placement);
+    updateFurnitureTransform(item);
+    if (scale) {
+      const chip = document.querySelector(`[data-drag-id="${CSS.escape(item.id)}"]`);
+      if (chip) updateRoomPlanChipDom(item, scale, chip.closest(".furniture-chip-wrap"), chip);
+    }
+  }
+  return true;
+}
+
 function begin3DTransform(event, canvas) {
   const item = state.objects3d.find((candidate) => candidate.id === state.selected3dObjectId);
   if (!item) return false;
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointerVector(event, canvas), state.three.camera);
+  // Intersect both pointer rays with the same plane through the cabinet face.
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -Number(item.y || 0));
+  if (isWallMounted(item)) {
+    const { normal, sign } = wallFor(item);
+    const center = normal === "x" ? roomUnitToWorldX(item.x) : roomUnitToWorldZ(item.z);
+    const direction = new THREE.Vector3();
+    direction[normal] = sign;
+    plane.set(direction, -(sign * center + item.depth / 2));
+  }
   const startPoint = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
   if (!startPoint) return false;
   const transform = state.transform3d;
-  transform.axis = "xz";
+  transform.plane = plane;
   transform.active = true;
   transform.pointerId = event.pointerId;
   transform.id = item.id;
   transform.startPoint = startPoint;
-  transform.startOrigin = Number(item.y || 0);
   transform.startItem = structuredClone(item);
   transform.clientX = event.clientX;
   transform.clientY = event.clientY;
   transform.historyBefore = plannerSnapshot();
+  transform.run = originalAssembly(item, transform.historyBefore);
   transform.moved = false;
   transform.pendingHostId = null;
   try { canvas.setPointerCapture(event.pointerId); } catch { /* pointer capture is optional */ }
@@ -2472,25 +2537,22 @@ function move3DTransform(event, canvas) {
   const item = state.objects3d.find((candidate) => candidate.id === transform.id);
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointerVector(event, canvas), state.three.camera);
-  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -transform.startOrigin);
-  const point = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+  const point = raycaster.ray.intersectPlane(transform.plane, new THREE.Vector3());
   if (!item || !point || !transform.startPoint) return true;
   const worldDelta = point.clone().sub(transform.startPoint);
   const next = clampPlacementToRoom({
     ...transform.startItem,
     x: Number(transform.startItem.x) + worldDelta.x,
+    y: Number(transform.startItem.y || 0) + worldDelta.y,
     z: Number(transform.startItem.z) + worldDelta.z,
   }, state.roomConfig);
-  const placement = resolvePlanarPlacement(next, state.objects3d, state.roomConfig);
+  const placement = applyMovement(next, transform.run, null, true);
   const pendingHost = findEmbeddableHost(next, state.objects3d);
   transform.pendingHostId = pendingHost?.id || null;
-  if (placement) Object.assign(item, placement);
   transform.moved = transform.moved || Boolean(placement && (
-    Math.abs(item.x - transform.startItem.x) + Math.abs(item.z - transform.startItem.z) + Math.abs(item.y - transform.startItem.y) > 2
+    Math.abs(item.x - transform.startItem.x) + Math.abs(item.z - transform.startItem.z) + Math.abs(item.y - transform.startItem.y) > 1e-6
   )) || Boolean(pendingHost && Math.abs(worldDelta.x) + Math.abs(worldDelta.z) > 2);
-  updateFurnitureTransform(item);
   syncSelectedObjectControls();
-  render3DTransformCollisionStatus(item);
   if (pendingHost) {
     const status = document.getElementById("selectedObjectTransformStatus");
     if (status) status.textContent = `Отпустите, чтобы встроить в ${pendingHost.name}`;
@@ -2509,11 +2571,11 @@ function end3DTransform(event, canvas) {
   transform.active = false;
   transform.pointerId = null;
   transform.id = null;
-  transform.axis = null;
+  transform.plane = null;
   transform.startPoint = null;
-  transform.startOrigin = null;
   transform.startItem = null;
   transform.historyBefore = null;
+  transform.run = null;
   transform.moved = false;
   transform.pendingHostId = null;
   transform.clientX = null;
@@ -2523,6 +2585,8 @@ function end3DTransform(event, canvas) {
   if (moved && movedItem && embedApplianceIntoHost(movedItem, pendingHost || findEmbeddableHost(movedItem, state.objects3d), before, true)) return true;
   if (moved && before) plannerHistory.record(before, plannerSnapshot(), "move-3d");
   if (moved) {
+    renderRoom3D();
+    renderRoomTopView();
     renderObjects3dList();
     renderBom();
   }
@@ -2713,6 +2777,14 @@ function rebuildRoomGeometry() {
   roomGroup.clear();
 
   const { width, length, height } = state.roomConfig;
+  // Three's default shadow frustum spans ten units. This scene uses millimetres.
+  const { light } = state.three;
+  const radius = Math.hypot(width / 2, length / 2, height);
+  light.position.set(4200, 9000, 4600).setLength(radius * 2);
+  Object.assign(light.shadow.camera, {
+    left: -radius, right: radius, top: radius, bottom: -radius, near: 1, far: radius * 3,
+  });
+  light.shadow.camera.updateProjectionMatrix();
   const finish = state.roomFinish || {};
   const floorMat = resolveRoomSurfaceMaterial(
     finish.floorTexture || "wood_oak",
@@ -2759,20 +2831,24 @@ function rebuildRoomGeometry() {
   };
 
   state.three.walls = {
-    back: createWall("wall-back", new THREE.BoxGeometry(width, height, 50), new THREE.Vector3(0, height / 2, -length / 2)),
-    front: createWall("wall-front", new THREE.BoxGeometry(width, height, 50), new THREE.Vector3(0, height / 2, length / 2)),
-    left: createWall("wall-left", new THREE.BoxGeometry(50, height, length), new THREE.Vector3(-width / 2, height / 2, 0)),
-    right: createWall("wall-right", new THREE.BoxGeometry(50, height, length), new THREE.Vector3(width / 2, height / 2, 0)),
+    back: createWall("wall-back", new THREE.BoxGeometry(width, height, 50), new THREE.Vector3(0, height / 2, -length / 2 - 25)),
+    front: createWall("wall-front", new THREE.BoxGeometry(width, height, 50), new THREE.Vector3(0, height / 2, length / 2 + 25)),
+    left: createWall("wall-left", new THREE.BoxGeometry(50, height, length), new THREE.Vector3(-width / 2 - 25, height / 2, 0)),
+    right: createWall("wall-right", new THREE.BoxGeometry(50, height, length), new THREE.Vector3(width / 2 + 25, height / 2, 0)),
   };
   state.three.wallSideState = { x: 0, z: 0 };
   updateDynamicWallVisibility();
   requestRoom3DRender({ shadows: true });
 }
 
-function furnitureRenderSignature(item) {
+function furnitureRenderSignature(item, run, arms) {
+  // Moving a rigid row does not invalidate its geometry.
+  const surface = run?.[0].id === item.id
+    ? run.map(part => [part.id, part.width, part.depth, part.variant, Boolean(part.embeddedAppliance)])
+    : null;
   return JSON.stringify([
     item.type, item.texture, item.customColor, item.width, item.depth, item.height,
-    item.drawers, item.handles, item.variant, item.countertopType, item.milling, item.embeddedAppliance, item.rendererMode, item.modelAssetKey, item.modelVersion,
+    item.section, item.doorCount, surface, arms, item.drawers, item.handles, item.variant, item.countertopType, item.milling, item.embeddedAppliance, item.rendererMode, item.modelAssetKey, item.modelVersion,
   ]);
 }
 
@@ -2799,6 +2875,8 @@ function renderRoom3D() {
   if (!state.three) return;
   const { furnitureGroup, dimensionManager } = state.three;
   const objectGroups = state.three.objectGroups || (state.three.objectGroups = new Map());
+  const runs = kitchenRuns(state.objects3d);
+  const sofas = assemblies(state.objects3d.filter(item => item.type === "sofa"));
   const liveIds = new Set(state.objects3d.map((item) => item.id));
   objectGroups.forEach((group, id) => {
     if (liveIds.has(id)) return;
@@ -2815,7 +2893,9 @@ function renderRoom3D() {
     const w = Math.max(Number(item.width) || 350, 80);
     const d = Math.max(Number(item.depth) || 350, 20);
     const h = Math.max(Number(item.height) || 350, 80);
-    const signature = furnitureRenderSignature(item);
+    const run = runs.get(item.id) || (isKitchenBase(item) ? [item] : null);
+    const arms = sofaArms(item, sofas.get(item.id));
+    const signature = furnitureRenderSignature(item, run, arms);
     let group = objectGroups.get(item.id);
     if (!group || group.userData.renderSignature !== signature) {
       if (group) {
@@ -2839,9 +2919,11 @@ function renderRoom3D() {
           const scale = Math.min(w / Math.max(native[0],1), h / Math.max(native[1],1), d / Math.max(native[2],1));
           model.scale.setScalar(scale); model.position.y -= box.min.y * scale; targetGroup.add(model); requestRoom3DRender({ shadows: true });
         }).catch((error) => { targetGroup.userData.assetError = error.message; console.error("GLB model load failed", error); requestRoom3DRender(); });
+      } else if (run && window.Texture3D) {
+        group = buildKitchenBase(item, materialSet, run);
       } else group = window.Texture3D?.buildFurnitureGroup
         ? furnitureRegistry.buildGeometry(placement, {
-            buildLegacy: (normalized) => window.Texture3D.buildFurnitureGroup(toLegacyObject(normalized), w, h, d, materialSet),
+            buildLegacy: (normalized) => buildCatalogModel({ ...toLegacyObject(normalized), wallMounted: isWallMounted(item), sofaArms: arms }, w, h, d, materialSet),
           })
         : (() => {
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), materialSet.body);
@@ -2874,7 +2956,7 @@ function renderRoom3D() {
   dimensionManager?.clear();
   if (selectedGroup?.userData?.dimensions) dimensionManager?.attach(selectedGroup, selectedGroup.userData.dimensions);
   dimensionManager?.setSelected(selectedGroup);
-  requestRoom3DRender();
+  requestRoom3DRender({ shadows: true });
 }
 
 function updateFurnitureTransform(item) {
@@ -2884,7 +2966,7 @@ function updateFurnitureTransform(item) {
   group.position.set(roomUnitToWorldX(item.x), Number(item.y) || 0, roomUnitToWorldZ(item.z));
   group.rotation.y = -((Number(item.rotationY) || 0) * Math.PI) / 180;
   group.updateMatrixWorld(true);
-  requestRoom3DRender();
+  requestRoom3DRender({ shadows: true });
 }
 
 function renderRoomTopView() {
@@ -2915,7 +2997,7 @@ function renderRoomTopView() {
           <div class="furniture-chip ${item.id === state.selected3dObjectId ? "is-selected" : ""}" data-drag-id="${item.id}" title="${escapeHtml(item.name)} · ${Math.round(item.width)}×${Math.round(item.depth)} мм" style="cursor:grab; left:50%; top:50%; width:${chipW}px; height:${chipH}px; background:${texturePreset.color}; transform: translate(-50%, -50%) rotate(${rotation}deg);">
             ${deleteBtn}
             ${chipW >= 60 && chipH >= 22 ? `<span class="furniture-chip-label">${escapeHtml(item.name)}</span>` : ""}
-            <button type="button" class="furniture-rotate-handle" data-rotate-id="${item.id}" title="Удерживайте и вращайте">↻</button>
+            ${isWallMounted(item) ? "" : `<button type="button" class="furniture-rotate-handle" data-rotate-id="${item.id}" title="Удерживайте и вращайте">↻</button>`}
           </div>
         </div>`;
     })
@@ -2997,6 +3079,7 @@ function beginDrag(ev, id) {
   );
   state.drag.active = true;
   state.drag.historyBefore = plannerSnapshot();
+  state.drag.run = originalAssembly(item, state.drag.historyBefore);
   state.drag.id = id;
   state.drag.startX = ev.clientX;
   state.drag.startY = ev.clientY;
@@ -3032,6 +3115,7 @@ function beginRotate(ev, id) {
   const centerY = (metrics?.originY || host.getBoundingClientRect().top) + item.z * scale;
   state.rotate.active = true;
   state.rotate.historyBefore = plannerSnapshot();
+  state.rotate.run = originalAssembly(item, state.rotate.historyBefore);
   state.rotate.id = id;
   state.rotate.centerX = centerX;
   state.rotate.centerY = centerY;
@@ -3060,15 +3144,12 @@ function handleDragMove(ev) {
   if (!item) return;
 
   const next = { ...item, x: state.drag.baseX + dx, z: state.drag.baseZ + dz };
-  snapObjectPosition(next, width, length);
+  if (!state.drag.run && !isWallMounted(next)) snapObjectPosition(next, width, length);
   clampObjectPosition(next, width, length);
-  const placement = resolvePlanarPlacement(next, state.objects3d, state.roomConfig);
+  const placement = applyMovement(next, state.drag.run, scale, true);
   state.drag.pendingHostId = findEmbeddableHost(next, state.objects3d)?.id || null;
-  if (placement) Object.assign(item, placement);
   state.drag.chipEl?.classList.toggle("has-collision", !placement && !state.drag.pendingHostId);
   state.drag.chipEl?.setAttribute("aria-invalid", String(!placement && !state.drag.pendingHostId));
-  updateRoomPlanChipDom(item, scale, state.drag.wrapEl, state.drag.chipEl);
-  updateFurnitureTransform(item);
   syncSelectedObjectControls();
   ev.preventDefault();
 }
@@ -3080,10 +3161,7 @@ function handleRotateMove(ev) {
   const delta = ((angle - state.rotate.startAngle) * 180) / Math.PI;
   const next = { ...item, rotationY: Math.round(normalizeAngle(state.rotate.baseRotation + delta) * 10) / 10 };
   clampObjectPosition(next, state.roomConfig.width, state.roomConfig.length);
-  const placement = resolvePlanarPlacement(next, state.objects3d, state.roomConfig);
-  if (placement) Object.assign(item, placement);
-  updateRoomPlanChipDom(item, state.rotate.scale || 1, state.rotate.wrapEl, state.rotate.chipEl);
-  updateFurnitureTransform(item);
+  applyMovement(next, state.rotate.run, state.rotate.scale || 1);
   syncSelectedObjectControls();
   ev.preventDefault();
 }
@@ -3096,12 +3174,15 @@ function endDrag() {
     state.rotate.wrapEl = null;
     state.rotate.chipEl = null;
     state.rotate.historyBefore = null;
+    state.rotate.run = null;
+    renderRoom3D();
     if (before) plannerHistory.record(before, plannerSnapshot(), "rotate");
     renderRoomTopView();
     renderBom();
     requestRoom3DRender({ shadows: true });
     return;
   }
+  if (!state.drag.active) return;
   const before = state.drag.historyBefore;
   const movedItem = state.objects3d.find((candidate) => candidate.id === state.drag.id);
   const pendingHost = state.objects3d.find((candidate) => candidate.id === state.drag.pendingHostId);
@@ -3110,9 +3191,13 @@ function endDrag() {
   state.drag.wrapEl = null;
   state.drag.chipEl = null;
   state.drag.historyBefore = null;
+  state.drag.run = null;
   state.drag.pendingHostId = null;
   if (movedItem && embedApplianceIntoHost(movedItem, pendingHost || findEmbeddableHost(movedItem, state.objects3d), before, true)) return;
   if (before) plannerHistory.record(before, plannerSnapshot(), "move");
+  renderRoom3D();
+  renderRoomTopView();
+  syncSelectedObjectControls();
   requestRoom3DRender({ shadows: true });
 }
 
@@ -3136,18 +3221,29 @@ function applyRoomSize() {
   const before = plannerSnapshot();
   state.roomConfig = { width, length, height };
   const placed = [];
+  const runs = assemblies(before.objects3d);
+  const processed = new Set();
   for (const item of state.objects3d) {
+    if (processed.has(item.id)) continue;
+    const run = runs.get(item.id);
     clampObjectPosition(item, width, length);
-    const placement = resolvePlanarPlacement(item, placed, state.roomConfig);
-    if (!placement) {
+    const placements = run
+      ? moveAssembly(run, item, placed, state.roomConfig, false)
+      : [resolveSinglePlacement(item, placed)];
+    if (!placements?.[0]) {
       state.roomConfig = before.roomConfig;
       state.objects3d = before.objects3d;
       toast("После изменения размеров мебель пересечётся с другой мебелью или потолком", false);
       return;
     }
-    Object.assign(item, placement);
-    placed.push(item);
+    for (const placement of placements) {
+      const current = state.objects3d.find(other => other.id === placement.id);
+      Object.assign(current, placement);
+      placed.push(current);
+      processed.add(current.id);
+    }
   }
+  syncSelectedObjectControls();
   rebuildRoomGeometry();
   renderRoomTopView();
   renderRoom3D();
@@ -3173,6 +3269,47 @@ function embedApplianceIntoHost(appliance, host, before, removeStandalone = fals
   return true;
 }
 
+function showMountedItem(item) {
+  if (!state.three || !isWallMounted(item)) return;
+  const { orbit, camera } = state.three;
+  const { rotationY, normal, sign } = wallFor(item);
+  const center = new THREE.Vector3(roomUnitToWorldX(item.x), item.y + item.height / 2, roomUnitToWorldZ(item.z));
+  const top = center.clone();
+  top.y += item.height / 2;
+  camera.updateMatrixWorld();
+  const screen = top.project(camera);
+  if ((camera.position[normal] - center[normal]) * sign > item.depth &&
+      Math.abs(screen.x) < 0.8 && Math.abs(screen.y) < 0.85 && Math.abs(screen.z) <= 1) return;
+  orbit.theta = -rotationY * Math.PI / 180 + 0.08;
+  orbit.phi = 1.28;
+  orbit.target.copy(center);
+  orbit.target.y = Math.min(center.y, state.roomConfig.height / 2);
+  orbit.radius = Math.max(3600, 3 * item.width / camera.aspect);
+  updateOrbitCamera();
+  requestRoom3DRender();
+}
+
+function placeNewObject(item, selected) {
+  const { objects3d, roomConfig } = state;
+  if (moduleKind(item)) {
+    const joined = placeModule(item, objects3d, roomConfig, selected?.id);
+    if (joined) return joined;
+  }
+  if (isWallMounted(item)) {
+    const cameraAngle = -(state.three?.orbit.theta || 0) * 180 / Math.PI;
+    const anchor = selected && (isWallMounted(selected) || isKitchenBase(selected)) ? selected : null;
+    const preferred = wallFor({ rotationY: anchor ? anchor.rotationY : cameraAngle });
+    for (const turn of [0, 90, -90, 180]) {
+      const next = { ...item, rotationY: preferred.rotationY + turn };
+      if (anchor && !turn) next[preferred.along] = anchor[preferred.along];
+      const result = placeOnWall(next, objects3d, roomConfig);
+      if (result) return result;
+    }
+    return null;
+  }
+  return findFreeFloorPlacement(item, objects3d, roomConfig);
+}
+
 function addObject3DFromForm() {
   const before = plannerSnapshot();
   const type = document.getElementById("objType").value;
@@ -3186,7 +3323,10 @@ function addObject3DFromForm() {
     return;
   }
   const { planW, planD } = getObjectPlanSize({ width, depth, height, rotationY: 0 });
-  if (planW > state.roomConfig.width || planD > state.roomConfig.length || height > state.roomConfig.height) {
+  const fitsFloor = planW <= state.roomConfig.width && planD <= state.roomConfig.length;
+  const wallItem = isWallMounted({ type, variant: state.objectEditor.variant });
+  const fitsSide = wallItem && planW <= state.roomConfig.length && planD <= state.roomConfig.width;
+  if ((!fitsFloor && !fitsSide) || height > state.roomConfig.height) {
     toast("Предмет не помещается в комнате. Уменьшите габариты или увеличьте комнату", false);
     return;
   }
@@ -3203,7 +3343,7 @@ function addObject3DFromForm() {
     customColor,
     section: state.objectEditor?.section || "living",
     y: Number(state.objectEditor?.elevation) || 0,
-    countertopType,
+    countertopType: wallItem ? "" : countertopType,
     milling,
     drawers: state.objectEditor?.drawers ?? defaults.drawers,
     handles: state.objectEditor?.handles ?? defaults.handles,
@@ -3220,9 +3360,9 @@ function addObject3DFromForm() {
   const selectedHost = state.objects3d.find((candidate) => candidate.id === state.selected3dObjectId);
   if (embedApplianceIntoHost(item, selectedHost, before)) return;
   clampObjectPosition(item, state.roomConfig.width, state.roomConfig.length);
-  const placement = resolvePlanarPlacement(item, state.objects3d, state.roomConfig);
+  const placement = placeNewObject(item, selectedHost);
   if (!placement) {
-    toast("Для предмета нет свободного места по высоте. Выберите другое место или уменьшите размер", false);
+    toast("Нет свободного места для предмета. Переместите мебель или уменьшите размер", false);
     return;
   }
   Object.assign(item, placement);
@@ -3232,6 +3372,7 @@ function addObject3DFromForm() {
   renderObjects3dList();
   renderRoomTopView();
   renderRoom3D();
+  showMountedItem(item);
   toast("Объект добавлен в сцену");
 }
 
@@ -4049,6 +4190,9 @@ function render3DTransformCollisionStatus(item, snap = null) {
     status.classList.remove("has-collision", "is-snapped");
     return;
   }
+  const run = assemblies(state.objects3d, item).get(item.id);
+  const detach = document.querySelector('[data-selected-object-action="detach"]');
+  detach?.classList.toggle("d-none", !(run?.length > 1));
   // Touching faces is a valid magnetic placement; only real overlap is a collision.
   const collisions = findCollisions(item, state.objects3d, 0);
   status.classList.toggle("has-collision", collisions.length > 0);
@@ -4065,7 +4209,25 @@ function render3DTransformCollisionStatus(item, snap = null) {
     status.textContent = `Магнит ${snap.axis.toUpperCase()}: прикреплено к ${targetItem?.name || roomTarget}`;
     return;
   }
-  status.textContent = item.y > 0 ? `Предмет стоит на опоре · высота ${Math.round(item.y)} мм` : "Предмет стоит на полу";
+  if (run?.length > 1) {
+    status.classList.add("is-snapped");
+    const kind = moduleKind(item);
+    const labels = {
+      wall: `Навесной ряд · высота от пола ${Math.round(item.y)} мм`,
+      wardrobe: "Гардероб", shelf: "Стеллажи", desk: "Рабочее место", pedestal: "Рабочее место",
+      sofa: run.some(cornerSide) ? "Угловой диван" : "Модульный диван",
+    };
+    const kitchen = run.some(cornerSide) ? "Угловая кухня" : run.every(isKitchenBase)
+      ? `Общая столешница · ${run.reduce((sum, part) => sum + part.width, 0)} мм` : "Кухонный ряд";
+    status.textContent = `${labels[kind] || kitchen} · модулей ${run.length}. Перемещаются вместе.`;
+    return;
+  }
+  if (isWallMounted(item)) {
+    status.classList.add("is-snapped");
+    status.textContent = `Нижний край на высоте ${Math.round(item.y)} мм от пола`;
+    return;
+  }
+  status.textContent = item.y > 0 ? "Перетащите предмет на свободное место на полу" : "Предмет стоит на полу";
 }
 
 function syncSelectedObjectControls() {
@@ -4081,12 +4243,40 @@ function syncSelectedObjectControls() {
   panel?.classList.toggle("is-empty", !item);
   if (title) title.textContent = item ? item.name : "Предмет не выбран";
   Object.values(inputs).forEach((input) => { if (input) input.disabled = !item; });
-  document.querySelectorAll("[data-selected-object-action]").forEach((button) => { button.disabled = !item; });
+  const wall = isWallMounted(item) ? wallFor(item) : null;
+  const badge = document.querySelector("#room3d .viewer-badge");
+  if (badge) {
+    badge.classList.toggle("shows-elevation", Boolean(wall));
+    badge.textContent = wall ? `От пола · ${Math.round(item.y)} мм` : "3D-планировщик";
+  }
+  const wallSelect = document.getElementById("selectedObjectWall");
+  if (wallSelect) {
+    wallSelect.closest("label").classList.toggle("d-none", !wall);
+    wallSelect.disabled = !wall;
+    if (wall) wallSelect.value = String(wall.rotationY);
+  }
+  inputs.rotationY?.closest("label").classList.toggle("d-none", Boolean(wall));
+  if (inputs.y) {
+    inputs.y.readOnly = !wall;
+    inputs.y.min = "0";
+    inputs.y.max = wall ? String(state.roomConfig.height - overallHeight(item)) : "";
+  }
+  if (wall && inputs[wall.normal]) inputs[wall.normal].disabled = true;
+  const hint = panel?.querySelector(".object-transform-heading > span");
+  if (hint) hint.textContent = wall
+    ? "Тяните предмет вдоль стены или вверх и вниз"
+    : "Перетаскивайте мебель по полу. Занятые места недоступны.";
+  document.querySelectorAll("[data-selected-object-action]").forEach((button) => {
+    const floorOnly = button.dataset.selectedObjectAction === "rotate";
+    if (floorOnly) button.classList.toggle("d-none", Boolean(wall));
+    button.disabled = !item || (floorOnly && Boolean(wall));
+  });
   document.querySelectorAll('[data-selected-object-action="remove-appliance"]').forEach((button) => {
     button.classList.toggle("d-none", !item?.embeddedAppliance);
     button.disabled = !item?.embeddedAppliance;
   });
   if (!item) {
+    document.querySelector('[data-selected-object-action="detach"]')?.classList.add("d-none");
     Object.values(inputs).forEach((input) => { if (input) input.value = ""; });
     render3DTransformCollisionStatus(null);
     return;
@@ -4098,33 +4288,58 @@ function syncSelectedObjectControls() {
   render3DTransformCollisionStatus(item);
 }
 
-function updateSelectedObjectFromControls() {
+function updateSelectedObjectFromControls(event) {
   const item = state.objects3d.find((candidate) => candidate.id === state.selected3dObjectId);
   if (!item) return;
-  const before = plannerSnapshot();
-  const x = Number(document.getElementById("selectedObjectX")?.value);
-  const z = Number(document.getElementById("selectedObjectZ")?.value);
-  const rotation = Number(document.getElementById("selectedObjectRotation")?.value);
-  if (Number.isFinite(x)) item.x = x;
-  if (Number.isFinite(z)) item.z = z;
-  if (Number.isFinite(rotation)) item.rotationY = normalizeAngle(rotation);
-  clampObjectPosition(item, state.roomConfig.width, state.roomConfig.length);
-  const placement = resolvePlanarPlacement(item, state.objects3d, state.roomConfig);
-  if (!placement) {
-    Object.assign(item, before.objects3d.find((candidate) => candidate.id === item.id));
+  const wall = isWallMounted(item) ? wallFor(item) : null;
+  const field = {
+    selectedObjectX: "x", selectedObjectY: "y", selectedObjectZ: "z", selectedObjectRotation: "rotationY",
+  }[event.target.id];
+  const value = event.target.valueAsNumber;
+  if (!Number.isFinite(value) || (wall ? ![wall.along, "y"].includes(field) : field === "y")) {
     syncSelectedObjectControls();
-    toast("В этом месте предмет пересечётся с мебелью или потолком", false);
     return;
   }
-  Object.assign(item, placement);
-  plannerHistory.record(before, plannerSnapshot(), "transform-3d-input");
-  updateFurnitureTransform(item);
+  const next = { ...item, [field]: field === "rotationY" ? normalizeAngle(value) : value };
+  commitObjectTransform(next, plannerSnapshot(), "transform-3d-input");
+}
+
+function changeSelectedWall(event) {
+  const item = state.objects3d.find(candidate => candidate.id === state.selected3dObjectId);
+  if (!isWallMounted(item)) return;
+  const next = { ...item, rotationY: Number(event.target.value) };
+  const { along } = wallFor(next);
+  if (along !== wallFor(item).along) {
+    next[along] = (along === "x" ? state.roomConfig.width : state.roomConfig.length) / 2;
+  }
+  const row = assemblies(state.objects3d, item).get(item.id);
+  const placement = row?.length > 1 ? next : placeOnWall(next, state.objects3d, state.roomConfig);
+  if (!placement) {
+    syncSelectedObjectControls();
+    toast("На этой стене нет свободного места для предмета", false);
+    return;
+  }
+  commitObjectTransform(placement, plannerSnapshot(), "change-wall");
+  showMountedItem(item);
+}
+
+function commitObjectTransform(next, before, action) {
+  if (!isWallMounted(next)) clampObjectPosition(next, state.roomConfig.width, state.roomConfig.length);
+  if (!applyMovement(next, originalAssembly(next, before))) {
+    syncSelectedObjectControls();
+    toast("В этом месте мебель не помещается или пересекается с другим предметом", false);
+    return;
+  }
+  plannerHistory.record(before, plannerSnapshot(), action);
+  renderRoom3D();
+  renderRoomTopView();
   syncSelectedObjectControls();
   renderObjects3dList();
   renderBom();
 }
 
 function init3DTransformControls() {
+  document.getElementById("selectedObjectWall")?.addEventListener("change", changeSelectedWall);
   ["selectedObjectX", "selectedObjectY", "selectedObjectZ", "selectedObjectRotation"].forEach((id) => {
     document.getElementById(id)?.addEventListener("change", updateSelectedObjectFromControls);
   });
@@ -4141,22 +4356,22 @@ function init3DTransformControls() {
         toast("Встроенная техника удалена из модуля");
         return;
       }
-      if (button.dataset.selectedObjectAction === "rotate") {
-        item.rotationY = normalizeAngle((Number(item.rotationY) || 0) + Number(button.dataset.delta || 0));
-        clampObjectPosition(item, state.roomConfig.width, state.roomConfig.length);
-      }
-      const placement = resolvePlanarPlacement(item, state.objects3d, state.roomConfig);
-      if (!placement) {
-        Object.assign(item, before.objects3d.find((candidate) => candidate.id === item.id));
-        toast("В этом месте предмет пересечётся с мебелью или потолком", false);
+      const action = button.dataset.selectedObjectAction;
+      if (action === "detach") {
+        const detached = detachModule(item, state.objects3d, state.roomConfig);
+        if (!detached) return toast("Освободите место рядом с модулем для разъединения", false);
+        Object.assign(item, detached);
+        plannerHistory.record(before, plannerSnapshot(), action);
+        renderRoom3D();
+        renderRoomTopView();
+        syncSelectedObjectControls();
         return;
       }
-      Object.assign(item, placement);
-      plannerHistory.record(before, plannerSnapshot(), button.dataset.selectedObjectAction || "transform-3d");
-      updateFurnitureTransform(item);
-      syncSelectedObjectControls();
-      renderObjects3dList();
-      renderBom();
+      const next = { ...item };
+      if (action === "rotate") {
+        next.rotationY = normalizeAngle((Number(item.rotationY) || 0) + Number(button.dataset.delta || 0));
+      }
+      commitObjectTransform(next, before, action);
     });
   });
   syncSelectedObjectControls();
@@ -6006,6 +6221,9 @@ async function loadPlannerProject(projectId) {
     if (scene.room.finish?.hardwareLevels) state.hardwareLevels = { ...state.hardwareLevels, ...scene.room.finish.hardwareLevels };
   }
   state.objects3d = scene.placements.map(toLegacyObject);
+  const repaired = restoreFloorPlacements(state.objects3d, state.roomConfig);
+  if (repaired.unplaced) toast("Для части мебели нет места на полу. Освободите место и перетащите её.", false);
+  else if (repaired.moved) toast("При открытии проекта напольная мебель перемещена на свободные места");
   state.selected3dObjectId = state.objects3d[0]?.id || null;
   plannerHistory.clear();
 
@@ -6930,7 +7148,11 @@ function initPlannerShortcuts() {
     if (modifier && event.key.toLowerCase() === "d" && selected) {
       event.preventDefault(); const before = plannerSnapshot(); const copy = structuredClone(selected);
       copy.id = makeId(); copy.name = `${selected.name} (копия)`; copy.x += 100; copy.z += 100;
-      clampObjectPosition(copy, state.roomConfig.width, state.roomConfig.length); state.objects3d.push(copy); state.selected3dObjectId = copy.id;
+      clampObjectPosition(copy, state.roomConfig.width, state.roomConfig.length);
+      const placement = placeNewObject(copy, selected);
+      if (!placement) return toast("Нет свободного места для копии", false);
+      state.objects3d.push(placement);
+      state.selected3dObjectId = copy.id;
       plannerHistory.record(before, plannerSnapshot(), "duplicate"); applyPlannerSnapshot(plannerSnapshot()); return;
     }
     if (event.key === "Escape") { select3DObject(null); return; }
@@ -7075,7 +7297,7 @@ function syncObjectEditorControls() {
   if (millingRow) millingRow.classList.toggle("d-none", !millingAllowed);
   if (!millingAllowed && millingEl) millingEl.checked = false;
 
-  const showCountertop = type === "cabinet" || type === "wardrobe" || type === "table";
+  const showCountertop = ["cabinet", "wardrobe", "table"].includes(type) && !isWallMounted({ type, variant: state.objectEditor.variant });
   if (countertopRow) countertopRow.classList.toggle("d-none", !showCountertop);
   if (showCountertop && countertopEl && !countertopEl.value) countertopEl.value = "skif";
 
@@ -7094,6 +7316,7 @@ function syncObjectEditorControls() {
 }
 
 function hardFurnitureIcon(type) {
+  if (type === "sofa") return "icon-sofa";
   if (type === "table") return "icon-desk";
   if (type === "shelf") return "icon-shelf";
   if (type === "wardrobe_sliding") return "icon-wardrobe-sliding";
@@ -7121,7 +7344,7 @@ function renderHardFurnitureLibrary(accordion) {
     section.className = "hard-furniture-extension";
     section.dataset.hardFurnitureCategory = category;
     section.innerHTML = `
-          <div class="object-library-section-title"><span>Дополнительные виды корпусной мебели</span><span class="object-library-category-count">${items.length}</span></div>
+          <div class="object-library-section-title"><span>Дополнительные виды мебели</span><span class="object-library-category-count">${items.length}</span></div>
           <div class="list-group object-library-list">
             ${items.map((item) => {
               const attributes = [
@@ -7222,8 +7445,8 @@ function renderFurnitureThumbnail(canvas, item) {
     const texturePreset = resolveTexturePreset(item);
     const materialSet = createFurnitureMaterialSet(item, texturePreset);
     const placement = migrateLegacyObject({ ...item, id: `thumbnail-${item.type}`, x: 0, z: 0, y: 0, rotationY: 0 });
-    const group = furnitureRegistry.buildGeometry(placement, {
-      buildLegacy: (normalized) => window.Texture3D.buildFurnitureGroup(toLegacyObject(normalized), w, h, d, materialSet),
+    const group = isKitchenBase(item) ? buildKitchenBase(item, materialSet) : furnitureRegistry.buildGeometry(placement, {
+      buildLegacy: (normalized) => buildCatalogModel({ ...toLegacyObject(normalized), wallMounted: isWallMounted(item), sofaArms: sofaArms(item) }, w, h, d, materialSet),
     });
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf1e5d6);
@@ -7326,7 +7549,9 @@ function initObjectPicker() {
     const countertop = btn.dataset.countertop || "";
     const section = btn.dataset.section || "living";
     const elevation = Number(btn.dataset.y) || 0;
-    const drawers = btn.dataset.drawers === undefined ? null : Number(btn.dataset.drawers);
+    const drawers = btn.dataset.drawers === undefined
+      ? (section === "kitchen" && btn.dataset.libraryItem ? 0 : null)
+      : Number(btn.dataset.drawers);
     const handles = btn.dataset.handles === undefined ? null : Number(btn.dataset.handles);
     const doorCount = btn.dataset.doorCount === undefined ? null : Number(btn.dataset.doorCount);
     const variant = btn.dataset.variant || "";

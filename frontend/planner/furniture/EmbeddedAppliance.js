@@ -1,11 +1,23 @@
+import { cornerSide } from "../catalog/HardFurnitureCatalog.js";
+
 export const EMBEDDABLE_APPLIANCES = new Set([
   "appliance_oven", "appliance_microwave", "appliance_dishwasher",
-  "appliance_fridge", "appliance_hood_builtin",
+  "appliance_fridge", "appliance_hood_builtin", "appliance_washer",
 ]);
+
+export function washerNicheHeight(height) {
+  return Math.min(height * .59, 910);
+}
 
 export function canEmbedAppliance(appliance, host) {
   if (!EMBEDDABLE_APPLIANCES.has(appliance?.type) || !host || host.embeddedAppliance) return false;
+  if (appliance.type === "appliance_washer") {
+    return host.section === "bathroom" && host.variant === "ba-laundry" && host.type === "wardrobe" &&
+      appliance.width <= host.width - 50 && appliance.height <= washerNicheHeight(host.height) - 10 &&
+      appliance.depth <= host.depth;
+  }
   if (!['cabinet', 'wardrobe'].includes(host.type) || host.section !== 'kitchen') return false;
+  if (host.variant?.includes("sink") || cornerSide(host)) return false;
   const tall = host.type === 'wardrobe' || Number(host.height) >= 1500;
   if (appliance.type === 'appliance_fridge' && !tall) return false;
   if (appliance.type === 'appliance_dishwasher' && tall) return false;
