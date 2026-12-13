@@ -9,7 +9,7 @@
   <title>Петров Admin — производство</title>
   <script>document.documentElement.dataset.theme=localStorage.getItem("woodcraft_theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");</script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="styles.css?v=20261201-direct-drag" rel="stylesheet" />
+  <link href="styles.css?v=20261201-camera-pan" rel="stylesheet" />
 </head>
 <body>
   <nav class="navbar navbar-expand-lg navbar-dark sticky-top">
@@ -260,7 +260,7 @@
               <div class="tab-content">
                 <div class="tab-pane fade show active" id="room3dPane">
                   <div class="viewer-3d" id="room3d"></div>
-                  <div class="viewer-help" id="directDragHint"><span>Тяните предмет по комнате · при пересечении он встанет сверху, если хватает высоты</span></div>
+                  <div class="viewer-help" id="directDragHint"><span>Тяните предмет для перемещения, фон — для вращения. Два пальца: свайп — сдвиг сцены, сведение и разведение — масштаб.</span></div>
                   <div class="object-transform-panel is-empty" id="selectedObjectTransform">
                     <div class="object-transform-heading"><div><small>Выбранный предмет</small><strong id="selectedObjectTitle">Предмет не выбран</strong></div><span>Перетаскивайте предмет по полу · высота подбирается автоматически</span></div>
                     <div class="object-transform-grid"><label>X <small>мм</small><input class="form-control" id="selectedObjectX" type="number" step="10" disabled /></label><label>Высота опоры <small>мм</small><input class="form-control" id="selectedObjectY" type="number" step="10" readonly disabled /></label><label>Y по полу <small>мм</small><input class="form-control" id="selectedObjectZ" type="number" step="10" disabled /></label><label>Поворот <small>°</small><input class="form-control" id="selectedObjectRotation" type="number" step="1" disabled /></label></div>
@@ -590,6 +590,6 @@
     });
   </script>
   
-  <script type="module" src="app.js?v=20261201-direct-drag"></script>
+  <script type="module" src="app.js?v=20261201-camera-pan"></script>
 </body>
 </html>

@@ -792,7 +792,7 @@ html { scroll-padding-top: 5.5rem; }
   /* The axis instructions are essential on touch screens: keep the primary
      instruction visible, but omit the secondary camera hint to save space. */
   .viewer-help#directDragHint { display: block; padding-top: 0.65rem; font-size: 0.62rem; }
-  .viewer-help#directDragHint span:last-child { display: none; }
+  .viewer-help#directDragHint span:last-child { display: block; }
   .room-plan { min-height: 330px; border-width: 7px; }
   .final-cta { padding: 4rem 0; }
   .offcanvas-header, .offcanvas-body, .modal-body { padding: 1.2rem; }

@@ -40,7 +40,7 @@ def build_archive() -> bytes:
                 continue
             if any(part in SKIP_DIRS for part in rel.split("/")):
                 continue
-            if rel == "deploy/local.env":
+            if rel in {".env", "deploy/local.env"}:
                 continue
             if path.suffix == ".pyc":
                 continue
@@ -88,7 +88,8 @@ def main() -> int:
     log(f"== Auto deploy -> {USER}@{HOST}:{PORT} {REMOTE_DIR} ==")
 
     ssh = paramiko.SSHClient()
-    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    ssh.load_system_host_keys()
+    ssh.set_missing_host_key_policy(paramiko.RejectPolicy())
     ssh.connect(
         HOST,
         port=PORT,

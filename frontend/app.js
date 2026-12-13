@@ -52,7 +52,7 @@ const state = {
   objectEditor: { section: "living", elevation: 0, drawers: null, handles: null, doorCount: null, variant: "" },
   drag: { active: false, id: null, startX: 0, startY: 0, baseX: 0, baseZ: 0, scale: 1, wrapEl: null, chipEl: null },
   rotate: { active: false, id: null, centerX: 0, centerY: 0, startAngle: 0, baseRotation: 0, scale: 1, wrapEl: null, chipEl: null },
-  cameraDrag: { active: false, startX: 0, startY: 0, moved: false, pendingTheta: 0, pendingPhi: 0, raf: 0, pointers: new Map(), pinchDistance: 0, pinching: false },
+  cameraDrag: { active: false, startX: 0, startY: 0, moved: false, mode: "orbit", pendingTheta: 0, pendingPhi: 0, raf: 0, pointers: new Map(), pinchDistance: 0, pinchCenter: null, pinching: false },
   transform3d: { axis: null, active: false, pointerId: null, id: null, startPoint: null, startOrigin: null, startItem: null, historyBefore: null, moved: false },
   lastCutResult: null,
   cuttingQuoteCache: null,
@@ -2281,7 +2281,7 @@ function initRoom3D() {
     const resizeObserver = new ResizeObserver(() => {
       if (!state.three) return;
       // Mobile browsers may change viewport height while dragging (address bar). Avoid "jerky" resizes mid-rotation.
-      if (state.cameraDrag?.active) {
+      if (state.cameraDrag?.active || state.cameraDrag?.pinching) {
         state.three.pendingLayoutRefresh = true;
         return;
       }
@@ -2379,6 +2379,28 @@ function pinchDistance(pointers) {
   return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
 }
 
+function gestureCenter(pointers) {
+  const points = [...pointers.values()];
+  if (!points.length) return null;
+  return {
+    x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+    y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+  };
+}
+
+function panOrbitCamera(deltaX, deltaY, canvas) {
+  if (!state.three || (!deltaX && !deltaY)) return;
+  const { camera, orbit } = state.three;
+  const unitsPerPixel = 2 * orbit.radius * Math.tan((camera.fov * Math.PI) / 360) / Math.max(canvas.clientHeight, 1);
+  camera.updateMatrixWorld();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  orbit.target.addScaledVector(right, -deltaX * unitsPerPixel);
+  orbit.target.addScaledVector(up, deltaY * unitsPerPixel);
+  updateOrbitCamera();
+  requestRoom3DRender();
+}
+
 function applyOrbitRadius(nextRadius) {
   if (!state.three) return;
   state.three.orbit.radius = Math.min(Math.max(nextRadius, 3000), 18000);
@@ -2431,6 +2453,8 @@ function begin3DTransform(event, canvas) {
   transform.startPoint = startPoint;
   transform.startOrigin = Number(item.y || 0);
   transform.startItem = structuredClone(item);
+  transform.clientX = event.clientX;
+  transform.clientY = event.clientY;
   transform.historyBefore = plannerSnapshot();
   transform.moved = false;
   transform.pendingHostId = null;
@@ -2443,6 +2467,8 @@ function begin3DTransform(event, canvas) {
 function move3DTransform(event, canvas) {
   const transform = state.transform3d;
   if (!transform.active || transform.pointerId !== event.pointerId) return false;
+  transform.clientX = event.clientX;
+  transform.clientY = event.clientY;
   const item = state.objects3d.find((candidate) => candidate.id === transform.id);
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointerVector(event, canvas), state.three.camera);
@@ -2490,6 +2516,8 @@ function end3DTransform(event, canvas) {
   transform.historyBefore = null;
   transform.moved = false;
   transform.pendingHostId = null;
+  transform.clientX = null;
+  transform.clientY = null;
   canvas.style.cursor = "grab";
   document.getElementById("selectedObjectTransformStatus")?.classList.remove("is-active");
   if (moved && movedItem && embedApplianceIntoHost(movedItem, pendingHost || findEmbeddableHost(movedItem, state.objects3d), before, true)) return true;
@@ -2524,8 +2552,14 @@ function init3DPointerControls(canvas) {
   };
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (state.transform3d.active) return;
-    const picked = furnitureAtPointer(event, canvas);
+    if (state.transform3d.active) {
+      if (event.pointerType !== "touch") return;
+      const current = state.transform3d;
+      drag.pointers.set(current.pointerId, { x: current.clientX, y: current.clientY });
+      end3DTransform(null, canvas);
+    }
+    const picked = event.button === 0 && !event.shiftKey && drag.pointers.size === 0
+      ? furnitureAtPointer(event, canvas) : null;
     if (picked) {
       select3DObject(picked.userData.objectId);
       begin3DTransform(event, canvas);
@@ -2541,11 +2575,15 @@ function init3DPointerControls(canvas) {
       drag.active = false;
       drag.moved = true;
       drag.pinchDistance = pinchDistance(drag.pointers);
+      drag.pinchCenter = gestureCenter(drag.pointers);
+      drag.pendingTheta = 0;
+      drag.pendingPhi = 0;
       canvas.style.cursor = "grab";
       event.preventDefault();
       return;
     }
     drag.active = true;
+    drag.mode = event.shiftKey || event.button === 1 ? "pan" : "orbit";
     drag.startX = event.clientX;
     drag.startY = event.clientY;
     drag.moved = false;
@@ -2565,10 +2603,15 @@ function init3DPointerControls(canvas) {
     drag.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (drag.pointers.size >= 2 && state.three) {
       const next = pinchDistance(drag.pointers);
-      if (drag.pinchDistance > 0 && next > 0) {
+      const center = gestureCenter(drag.pointers);
+      if (drag.pinchCenter && center) {
+        panOrbitCamera(center.x - drag.pinchCenter.x, center.y - drag.pinchCenter.y, canvas);
+      }
+      if (drag.pinchDistance > 0 && next > 0 && Math.abs(next / drag.pinchDistance - 1) > 0.003) {
         applyOrbitRadius(state.three.orbit.radius * (drag.pinchDistance / next));
       }
       drag.pinchDistance = next;
+      drag.pinchCenter = center;
       drag.pinching = true;
       drag.moved = true;
       event.preventDefault();
@@ -2580,6 +2623,11 @@ function init3DPointerControls(canvas) {
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     drag.startX = event.clientX;
     drag.startY = event.clientY;
+    if (drag.mode === "pan") {
+      panOrbitCamera(dx, dy, canvas);
+      event.preventDefault();
+      return;
+    }
     const sens = event.pointerType === "touch" ? 0.006 : 0.01;
     drag.pendingTheta -= dx * sens;
     drag.pendingPhi -= dy * sens;
@@ -2594,13 +2642,16 @@ function init3DPointerControls(canvas) {
     else drag.pointers.clear();
     if (drag.pointers.size >= 2) {
       drag.pinchDistance = pinchDistance(drag.pointers);
+      drag.pinchCenter = gestureCenter(drag.pointers);
       return;
     }
     drag.pinching = false;
     drag.pinchDistance = 0;
+    drag.pinchCenter = null;
     if (drag.pointers.size === 1) {
       const remaining = [...drag.pointers.values()][0];
       drag.active = true;
+      drag.mode = "orbit";
       drag.startX = remaining.x;
       drag.startY = remaining.y;
       return;
@@ -2626,7 +2677,14 @@ function init3DPointerControls(canvas) {
     (event) => {
       if (!state.three) return;
       event.preventDefault();
-      applyOrbitRadius(state.three.orbit.radius + event.deltaY * 10);
+      const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+      const dx = event.deltaX * factor;
+      const dy = event.deltaY * factor;
+      if (event.ctrlKey || event.altKey) {
+        applyOrbitRadius(state.three.orbit.radius * Math.exp(dy * 0.0015));
+      } else {
+        panOrbitCamera(-dx, -dy, canvas);
+      }
     },
     { passive: false }
   );
