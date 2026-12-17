@@ -48,7 +48,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Prata&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="styles.css?v=20261213-wall" rel="stylesheet" />
+  <link href="styles.css?v=20261217-kitchen" rel="stylesheet" />
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Перейти к содержанию</a>
@@ -337,7 +337,15 @@
             </div>
             <div class="tab-content preview-content">
               <div class="scene-pane" id="room3dPane">
-                <div class="viewer-3d" id="room3d"><span class="viewer-badge">3D-планировщик</span></div>
+                <div class="viewer-3d" id="room3d">
+                  <span class="viewer-badge">3D-планировщик</span>
+                  <button class="btn btn-primary viewer-detach d-none" type="button" data-selected-object-action="detach" disabled>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M8 5H5a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h3m8-14h3a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-3M12 3v3m0 5v2m0 5v3"/>
+                    </svg>
+                    Отсоединить
+                  </button>
+                </div>
                 <div class="viewer-help" id="directDragHint"><span>Тяните предмет для перемещения, фон — для вращения сцены.</span><span>Два пальца: свайп — сдвиг всей сцены, сведение и разведение — масштаб. На компьютере также работают Shift + перетаскивание и Alt + колесо.</span></div>
                 <div class="object-transform-panel is-empty" id="selectedObjectTransform">
                   <div class="object-transform-heading">
@@ -362,7 +370,6 @@
                     <button class="btn btn-quiet btn-sm" type="button" data-selected-object-action="rotate" data-delta="-15" disabled>↶ 15°</button>
                     <button class="btn btn-quiet btn-sm" type="button" data-selected-object-action="rotate" data-delta="15" disabled>↷ 15°</button>
                     <button class="btn btn-quiet btn-sm d-none" type="button" data-selected-object-action="remove-appliance" disabled>Извлечь технику</button>
-                    <button class="btn btn-quiet btn-sm d-none" type="button" data-selected-object-action="detach" disabled>Отсоединить</button>
                     <span id="selectedObjectTransformStatus" role="status">Выберите предмет в сцене</span>
                   </div>
                 </div>
@@ -827,7 +834,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script src="dimensions3d.js?v=20260721-cad-dimensions-v2"></script>
-  <script src="textures3d.js?v=20261213-assembly"></script>
-  <script type="module" src="app.js?v=20261213-models"></script>
+  <script src="textures3d.js?v=20261217-kitchen"></script>
+  <script type="module" src="app.js?v=20261217-kitchen"></script>
 </body>
 </html>

@@ -24,5 +24,8 @@ browser console with 404 responses. A bundle can contain:
 - `ao.jpg|png|webp`
 - `metalness.jpg|png|webp`
 
-The frontend first renders with procedural fallback maps, then swaps to the
-declared external maps. Missing technical maps keep their procedural fallback.
+The room initially uses procedural maps while external files load. When a
+base color tile is available, the planner derives missing normal and roughness
+maps from that tile and reuses them across finishes. Shared finishes can tint
+the grain using the selected preset color. Catalog thumbnails wait for the
+material load to finish so they show the same surface as the room.

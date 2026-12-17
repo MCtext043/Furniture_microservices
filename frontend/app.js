@@ -198,7 +198,7 @@ const texturePresets = {
   laminate_grey: { title: "Ламинат серый", material: "laminate", color: "#85898B" },
   countertop: { title: "Столешница", material: "stone", color: "#C4B5A3" },
   mdf_film_matte: { title: "МДФ в плёнке (матовая)", material: "mdf", color: "#C8BBAA" },
-  mdf_film_gloss: { title: "МДФ в плёнке (глянцевая)", material: "laminate", color: "#D7CBBF" },
+  mdf_film_gloss: { title: "МДФ в плёнке (глянцевая)", material: "mdf", color: "#D7CBBF" },
   mdf_enamel: { title: "МДФ в эмали", material: "mdf", color: "#E5E7EB" },
   mdf_plastic: { title: "МДФ пластик", material: "laminate", color: "#9CA3AF" },
   countertop_skif: { title: "Скиф", material: "laminate", color: "#B9B3AA" },
@@ -2026,7 +2026,7 @@ function buildFurnitureMaterialSet(item, texturePreset) {
   const kitchen = isKitchenBase(item);
   const countertopKey = countertopTextureKey(item.countertopType || (kitchen ? "skif" : ""));
   const preset = texturePresets[countertopKey];
-  const worktop = preset && (kitchen || !customColor)
+  const worktop = preset && (item.section === "kitchen" || !customColor)
     ? createSurfaceMaterialForPanel(preset.material, countertopKey, preset.color,
         kitchen ? 1000 : item.width, kitchen ? 1000 : item.depth, "horizontal")
     : null;
@@ -2071,16 +2071,16 @@ function buildFurnitureMaterialSet(item, texturePreset) {
 function createFurnitureMaterialSet(item, texturePreset) {
   const key = JSON.stringify([
     item.type, item.texture, item.customColor, item.width, item.depth, item.height,
-    item.countertopType, isKitchenBase(item), texturePreset.material, texturePreset.color,
+    item.countertopType, item.section, isKitchenBase(item), texturePreset.material, texturePreset.color,
   ]);
   const cached = furnitureMaterialSetCache.get(key);
   if (cached) return cached;
   const materialSet = buildFurnitureMaterialSet(item, texturePreset);
-  if (isKitchenBase(item)) {
-    materialSet.facade.vertexColors = true;
-    // Limit the flat environment reflection so the sides and recesses stay readable.
-    for (const material of [materialSet.facade, materialSet.body, materialSet.countertop]) {
-      material.envMapIntensity = 0.38;
+  if (item.section === "kitchen" || item.type === "cabinet" || item.type === "bath_vanity") {
+    materialSet.facade.vertexColors = ["cabinet", "wardrobe", "bath_vanity"].includes(item.type);
+    for (const material of [materialSet.facade, materialSet.body, materialSet.countertop, materialSet.interior]) {
+      material.envMapIntensity = 0.48;
+      material.userData.alignPanelGrain = true;
     }
   }
   new Set(Object.values(materialSet).filter(Boolean)).forEach((material) => {
@@ -2125,6 +2125,7 @@ function disposeRoom3D() {
   if (resizeHandler) window.removeEventListener("resize", resizeHandler);
   dimensionManager?.dispose();
   resourceManager?.dispose();
+  state.three.scene.userData.environmentTarget?.dispose();
   diagnostics?.dispose();
   window.__room3dRenderer = null;
   if (renderer) {
@@ -2258,16 +2259,26 @@ function initRoom3D() {
   if (THREE.PMREMGenerator) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color(0xf3efe8);
-    envScene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const envKey = new THREE.DirectionalLight(0xffffff, 1.2);
-    envKey.position.set(6, 10, 8);
-    envScene.add(envKey);
-    const envFill = new THREE.DirectionalLight(0xdde7f5, 0.45);
-    envFill.position.set(-7, 4, -5);
-    envScene.add(envFill);
-    const envMap = pmrem.fromScene(envScene, 0.04).texture;
-    scene.environment = envMap;
+    // Bright windows and a darker floor give curved fittings distinct reflections.
+    envScene.background = new THREE.Color(0xbbb8b4);
+    const plane = new THREE.PlaneGeometry();
+    function reflector(x, y, z, width, height, intensity) {
+      const material = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(intensity) });
+      const panel = new THREE.Mesh(plane, material);
+      panel.position.set(x, y, z);
+      panel.scale.set(width, height, 1);
+      panel.lookAt(0, 0, 0);
+      envScene.add(panel);
+    }
+    reflector(0, -4, 0, 30, 30, 0.09);
+    reflector(-5, 2, 3, 3, 8, 3.8);
+    reflector(4, 1, -3, 2, 7, 2.4);
+    reflector(0, 5, 0, 8, 6, 1.6);
+    const environment = pmrem.fromScene(envScene, 0.02);
+    scene.environment = environment.texture;
+    scene.userData.environmentTarget = environment;
+    plane.dispose();
+    envScene.children.forEach(panel => panel.material.dispose());
     pmrem.dispose();
   }
 
@@ -2822,7 +2833,7 @@ function rebuildRoomGeometry() {
     const wall = new THREE.Group();
     wall.name = name;
     wall.userData.isRoomWall = true;
-    const surface = new THREE.Mesh(prepareGeometry(geometry), wallMat.clone());
+    const surface = new THREE.Mesh(prepareGeometry(geometry), wallMat);
     surface.position.copy(position);
     surface.receiveShadow = true;
     wall.add(surface);
@@ -7436,7 +7447,7 @@ function observeFurnitureThumbnail(canvas) {
   furnitureThumbnailObserver.observe(canvas);
 }
 
-function renderFurnitureThumbnail(canvas, item) {
+async function renderFurnitureThumbnail(canvas, item) {
   if (!canvas || !window.THREE || !window.Texture3D?.buildFurnitureGroup) return;
   try {
     const w = Math.max(Number(item.width) || 600, 80);
@@ -7444,6 +7455,7 @@ function renderFurnitureThumbnail(canvas, item) {
     const h = Math.max(Number(item.height) || 800, 80);
     const texturePreset = resolveTexturePreset(item);
     const materialSet = createFurnitureMaterialSet(item, texturePreset);
+    await Promise.all(Object.values(materialSet).map(window.Texture3D.whenReady));
     const placement = migrateLegacyObject({ ...item, id: `thumbnail-${item.type}`, x: 0, z: 0, y: 0, rotationY: 0 });
     const group = isKitchenBase(item) ? buildKitchenBase(item, materialSet) : furnitureRegistry.buildGeometry(placement, {
       buildLegacy: (normalized) => buildCatalogModel({ ...toLegacyObject(normalized), wallMounted: isWallMounted(item), sofaArms: sofaArms(item) }, w, h, d, materialSet),
@@ -7469,7 +7481,9 @@ function renderFurnitureThumbnail(canvas, item) {
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const radius = Math.max(size.x, size.y, size.z, 100);
-    camera.position.set(radius * 1.7, radius * 1.25, radius * 1.9);
+    // View L-shaped units from the inside so both fronts are visible.
+    const corner = item.section === "kitchen" && (cornerSide(item) === 1 || item.variant?.startsWith("k-wall-corner"));
+    camera.position.set(radius * (corner ? -1.7 : 1.7), radius * 1.25, radius * 1.9);
     camera.lookAt(center.x, center.y, center.z);
     renderer.render(scene, camera);
     const targetContext = canvas.getContext("2d");

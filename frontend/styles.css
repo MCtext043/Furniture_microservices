@@ -575,6 +575,34 @@ html { scroll-padding-top: 5.5rem; }
 [data-theme="dark"] .cost-panel { background: var(--color-surface); color: var(--color-text); }
 .cost-highlight { color: var(--color-primary-hover); font-family: "Prata", Georgia, serif; font-size: 1.75rem; }
 .viewer-3d canvas { touch-action: none; }
+.viewer-badge, .viewer-detach {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.viewer-badge { pointer-events: none; }
+.viewer-3d .viewer-detach {
+  position: absolute;
+  z-index: 3;
+  right: max(.75rem, env(safe-area-inset-right));
+  top: .75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  padding: .6rem 1rem;
+  font-size: .875rem;
+  box-shadow: 0 3px 14px rgba(40, 30, 20, .22);
+  touch-action: manipulation;
+}
+.viewer-3d.is-scene-immersive .viewer-detach,
+.viewer-3d .shows-elevation + .viewer-detach {
+  top: auto;
+  bottom: max(.75rem, env(safe-area-inset-bottom));
+}
+@media (max-width: 420px) {
+  .viewer-3d:has(.viewer-detach:not(.d-none)) .viewer-badge:not(.shows-elevation) { display: none; }
+}
 .room-plan { touch-action: none; }
 .furniture-chip { box-sizing: border-box; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
 
@@ -894,10 +922,27 @@ html.is-scene-immersive .planner-diagnostics {
   pointer-events: none !important;
 }
 .viewer-badge.shows-elevation {
-  pointer-events: none;
   font-size: .85rem;
   font-variant-numeric: tabular-nums;
-  top: max(.9rem, env(safe-area-inset-top));
+  top: auto;
+  left: max(.75rem, env(safe-area-inset-left));
+  bottom: max(.75rem, env(safe-area-inset-bottom));
+  text-align: center;
+  text-wrap: balance;
+}
+.viewer-3d:has(.viewer-detach:not(.d-none)) .shows-elevation {
+  max-width: calc(100% - 11.75rem);
+  line-height: 1.25;
+  border-radius: 1rem;
+}
+@media (max-width: 380px) {
+  .viewer-3d .viewer-detach { padding-inline: .75rem; }
+  .viewer-detach svg { display: none; }
+  .viewer-3d:has(.viewer-detach:not(.d-none)) .shows-elevation {
+    max-width: calc(100% - 9.5rem);
+    padding-inline: .5rem;
+    font-size: .78rem;
+  }
 }
 #room3d.is-scene-immersive {
   position:fixed !important;

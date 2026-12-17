@@ -1,31 +1,11 @@
+import { box, doors, finish, mesh, post, ring } from "./ModelParts.js";
 import { applianceModel } from "./ApplianceModels.js";
-import { CORNER_DEPTH, cornerSide, sinkOrigin } from "../catalog/HardFurnitureCatalog.js";
+import { CORNER_DEPTH, cornerSide, kitchenSinkLayout, sinkOrigin } from "../catalog/HardFurnitureCatalog.js";
 
 // Local +Z points towards the doors. The first cabinet owns the shared
 // worktop and plinth, while every cabinet keeps its own selectable body.
 const KICK = 90;
 const OVERHANG = 32;
-
-function mesh(parent, geometry, material, x, y, z) {
-  const part = new THREE.Mesh(geometry, material);
-  part.position.set(x, y, z);
-  parent.add(part);
-  return part;
-}
-
-function box(parent, mat, w, h, d, x, y, z, frontTone = 1) {
-  const geometry = window.Texture3D.prepareGeometry(new THREE.BoxGeometry(w, h, d));
-  if (mat.vertexColors) {
-    const normals = geometry.attributes.normal;
-    const tones = [];
-    for (let i = 0; i < normals.count; i++) {
-      const tone = normals.getZ(i) === 1 ? frontTone : 0.33;
-      tones.push(tone, tone, tone);
-    }
-    geometry.setAttribute("color", new THREE.Float32BufferAttribute(tones, 3));
-  }
-  return mesh(parent, geometry, mat, x, y, z);
-}
 
 function rounded(path, x, z, w, d, r) {
   const l = x - w / 2, b = -z - d / 2, t = b + d, right = l + w;
@@ -42,7 +22,13 @@ function rounded(path, x, z, w, d, r) {
 }
 
 function horizontal(group, shape, mat, y, thickness) {
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 8 });
+  // Offset the bevel inwards so adjoining slabs still meet at the joint.
+  const bevel = 2;
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness - bevel * 2, curveSegments: 8, bevelSegments: 2,
+    bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel,
+  });
+  geometry.translate(0, 0, bevel);
   const { position, uv, normal } = geometry.attributes;
   for (let i = 0; i < position.count; i++) {
     // Millimetres to metres, with a separate mapping on vertical edges.
@@ -51,12 +37,7 @@ function horizontal(group, shape, mat, y, thickness) {
     uv.setXY(i, u / 1000, v / 1000);
   }
   geometry.rotateX(-Math.PI / 2);
-  return mesh(group, window.Texture3D.prepareGeometry(geometry), mat, 0, y, 0);
-}
-
-function sinkSize(item) {
-  if (!item.variant?.includes("sink") || item.embeddedAppliance || item.width < 220) return null;
-  return { w: Math.min(item.width - 100, 490), d: Math.min(item.depth - 170, 380) };
+  return mesh(group, mat, geometry, 0, y, 0);
 }
 
 function addRunSurface(group, run, top, thickness) {
@@ -73,16 +54,16 @@ function addRunSurface(group, run, top, thickness) {
     x += item.width;
     if (item.depth !== run[index + 1]?.depth) shape.lineTo(x, item.depth - front);
     spans.push({ id: item.id, right: x });
-    const sink = sinkSize(item);
+    const sink = kitchenSinkLayout(item);
     if (sink) {
-      shape.holes.push(rounded(new THREE.Path(), center, front - item.depth / 2 + 28, sink.w, sink.d, 35));
+      shape.holes.push(rounded(new THREE.Path(), center, front - item.depth / 2 + sink.bowlZ, sink.w, sink.d, 35));
     }
   }
   shape.lineTo(x, -front - OVERHANG);
   shape.closePath();
   const slab = horizontal(group, shape, top, first.height - thickness, thickness);
   slab.name = "kitchen-worktop";
-  const base = new THREE.MeshStandardMaterial({ color: 0x897667, roughness: 0.75, envMapIntensity: 0.25 });
+  const base = finish(0xada59a, 0.72, 0, { envMapIntensity: 0.22 });
   const plinth = box(group, base, x - left, KICK, 18, (x + left) / 2, KICK / 2, front - 58);
   for (const [part, edge] of [[first, left + 14], [run.at(-1), x - 14]]) {
     const length = part.depth - 92;
@@ -93,38 +74,81 @@ function addRunSurface(group, run, top, thickness) {
   slab.userData.spans = plinth.userData.spans = spans;
 }
 
-function addSink(group, item, sink, metal, shadow) {
-  const { w, d } = sink;
+// Follow the cutout with a rolled lip, slightly tapered walls and a
+// fillet at the bottom. Each ring has the same number of corner samples.
+function addSink(group, item, sink) {
+  const { w, d, bowlZ, rim, tapZ, tapRadius } = sink;
   const h = item.height;
-  const rim = rounded(new THREE.Shape(), 0, 28, w + 26, d + 26, 48);
-  rim.holes.push(rounded(new THREE.Path(), 0, 28, w - 10, d - 10, 30));
-  horizontal(group, rim, metal, h, 5);
-  const basin = rounded(new THREE.Shape(), 0, 28, w, d, 35);
-  basin.holes.push(rounded(new THREE.Path(), 0, 28, w - 10, d - 10, 30));
-  const inner = metal.clone();
-  inner.vertexColors = true;
-  const bowl = horizontal(group, basin, inner, h - 160, 160);
-  const position = bowl.geometry.attributes.position;
-  const colors = [];
-  for (let i = 0; i < position.count; i++) {
-    const shade = 0.22 + 0.68 * position.getY(i) / 160;
-    colors.push(shade, shade, shade);
+  const steel = finish(0xc2c8ce, 0.26, 0.82, { envMapIntensity: 0.84 });
+  const chrome = finish(0xdce1e5, 0.15, 0.92, { envMapIntensity: 0.92 });
+  const dark = finish(0x22262b, 0.52, 0.2);
+  const positions = [], colors = [], indices = [];
+  const profiles = [
+    // Inset from the cutout, elevation above the worktop, corner radius, tone
+    [-rim, 0, 48, 0.45], [-12, 3, 47, 0.98], [-9, 5, 44, 1],
+    [1, 5, 34, 1], [4, 3, 31, 0.95], [6, -2, 29, 0.88],
+    [7, -16, 28, 0.79], [13, -134, 27, 0.42], [15, -144, 25, 0.39],
+    [20, -151, 20, 0.42], [28, -155, 12, 0.48], [34, -156, 8, 0.56],
+  ];
+  for (const [inset, y, radius, shade] of profiles) {
+    const points = rounded(new THREE.Path(), 0, 0, w - inset * 2, d - inset * 2, radius).getPoints(8);
+    points.pop(); // shared seam
+    const start = positions.length / 3;
+    const n = points.length;
+    points.forEach((point, i) => {
+      positions.push(point.x, y, point.y);
+      colors.push(shade, shade, shade);
+      if (!start) return;
+      const a = start + i, b = start + (i + 1) % n;
+      indices.push(a - n, a, b, b, b - n, a - n);
+    });
   }
-  bowl.geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  const bottom = rounded(new THREE.Shape(), 0, 28, w, d, 35);
-  const floor = metal.clone();
-  floor.color.multiplyScalar(0.52);
-  horizontal(group, bottom, floor, h - 166, 6);
-  mesh(group, new THREE.CylinderGeometry(33, 33, 3, 32), shadow, 0, h - 159, 28);
-  mesh(group, new THREE.CylinderGeometry(24, 24, 4, 32), metal, 0, h - 157, 28);
-  const tapZ = 28 - d / 2 - 56;
-  mesh(group, new THREE.CylinderGeometry(21, 25, 78, 24), metal, 0, h + 39, tapZ);
-  box(group, metal, 9, 60, 12, 24, h + 64, tapZ);
+  const bowl = new THREE.BufferGeometry();
+  bowl.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  bowl.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  bowl.setIndex(indices);
+  // A separate flat bottom keeps the last contour's normals smooth.
+  const floor = rounded(new THREE.Shape(), 0, 0, w - 68, d - 68, 8);
+  const bottom = new THREE.ShapeGeometry(floor, 8);
+  bottom.rotateX(-Math.PI / 2);
+  bowl.computeVertexNormals();
+  const brushed = steel.clone();
+  brushed.vertexColors = true;
+  mesh(group, brushed, bowl, 0, h, bowlZ);
+  const satin = steel.clone();
+  satin.color.multiplyScalar(0.56);
+  mesh(group, satin, bottom, 0, h - 156, bowlZ);
+
+  const drain = new THREE.Group();
+  drain.position.set(0, h - 156, bowlZ);
+  drain.scale.setScalar(Math.min(1, (w - 76) / 96));
+  group.add(drain);
+  post(drain, steel, 46, 2, 0, 1, 0, 48, 48);
+  ring(drain, chrome, 39, 2, 0, 2, 0, true);
+  post(drain, dark, 34, 1, 0, 2.5, 0, 34, 48);
+  post(drain, steel, 18, 3, 0, 4, 0);
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    box(drain, steel, 5, 2, 18, 26 * Math.sin(a), 4, 26 * Math.cos(a)).rotation.y = a;
+  }
+  box(group, chrome, 64, 15, 5, 0, h - 42, bowlZ + 9 - d / 2, 2);
+  box(group, dark, 54, 7, 3, 0, h - 42, bowlZ + 12 - d / 2, 1);
+
+  post(group, chrome, 24, 6, 0, h + 3, tapZ, tapRadius);
+  post(group, dark, 21, 3, 0, h + 7, tapZ);
+  post(group, chrome, 19, 76, 0, h + 46, tapZ, 21);
+  post(group, dark, 17, 3, 0, h + 85, tapZ);
+  post(group, chrome, 14, 12, 0, h + 92, tapZ, 18);
+  post(group, chrome, 15, 15, 22, h + 54, tapZ).rotation.z = Math.PI / 2;
+  box(group, chrome, 8, 80, 12, 26, h + 86, tapZ + 5, 3).rotation.x = 0.16;
   const arc = new THREE.CatmullRomCurve3([
-    [0, 62, 0], [0, 200, 0], [0, 255, 24], [0, 275, 84],
-    [0, 250, 146], [0, 188, 162],
+    [0, 96, 0], [0, 195, 0], [0, 252, 24], [0, 275, 81],
+    [0, 252, 138], [0, 195, 162],
   ].map(p => new THREE.Vector3(...p)));
-  mesh(group, new THREE.TubeGeometry(arc, 36, 12, 12), metal, 0, h, tapZ);
+  mesh(group, chrome, new THREE.TubeGeometry(arc, 40, 12, 16), 0, h, tapZ);
+  post(group, dark, 12, 3, 0, h + 194, tapZ + 162);
+  post(group, chrome, 13, 16, 0, h + 185, tapZ + 162);
+  post(group, dark, 10, 2, 0, h + 177, tapZ + 162);
 }
 
 function addCooktop(group, item, shadow, metal) {
@@ -132,9 +156,7 @@ function addCooktop(group, item, shadow, metal) {
   box(group, shadow, w, 7, d, 0, item.height + 3.5, 0);
   for (const i of [-1, 1]) for (const j of [-1, 1]) {
     const radius = Math.min(w, d) * (i === j ? 0.185 : 0.135);
-    const ring = mesh(group, new THREE.TorusGeometry(radius, 1.7, 6, 48), metal,
-      w * i * 0.24, item.height + 7, d * j * 0.225);
-    ring.rotation.x = Math.PI / 2;
+    ring(group, metal, radius, 1.7, w * i * 0.24, item.height + 7, d * j * 0.225, true);
   }
 }
 
@@ -156,18 +178,17 @@ function buildCorner(item, materials, side, thickness) {
   shape.lineTo(side * (inner - OVERHANG), -front - OVERHANG);
   shape.lineTo(-side * w / 2, -front - OVERHANG);
   shape.closePath();
-  const sink = sinkSize(item);
+  const sink = kitchenSinkLayout(item);
   if (sink) {
     const fixture = new THREE.Group();
     const origin = sinkOrigin(item);
     fixture.position.set(origin.x, 0, origin.z);
-    shape.holes.push(rounded(new THREE.Path(), fixture.position.x, origin.z + 28, sink.w, sink.d, 35));
-    const metal = new THREE.MeshStandardMaterial({ color: 0x9ca3a9, metalness: 0.55, roughness: 0.32 });
-    addSink(fixture, item, sink, metal, new THREE.MeshStandardMaterial({ color: 0x242126 }));
+    shape.holes.push(rounded(new THREE.Path(), fixture.position.x, origin.z + sink.bowlZ, sink.w, sink.d, 35));
+    addSink(fixture, item, sink);
     group.add(fixture);
   }
   horizontal(group, shape, materials.countertop, h - thickness, thickness).name = "kitchen-worktop";
-  const base = new THREE.MeshStandardMaterial({ color: 0x897667, roughness: 0.75, envMapIntensity: 0.25 });
+  const base = finish(0xada59a, 0.72, 0, { envMapIntensity: 0.22 });
   box(group, base, w - arm + 58, KICK, 18, side * (29 - arm / 2), KICK / 2, front - 58);
   box(group, base, 18, KICK, d - arm + 58, side * (inner + 58), KICK / 2, arm / 2 - 29);
   // Hollow carcass with separate end panels, leaving space for the bowl.
@@ -190,18 +211,11 @@ function buildCorner(item, materials, side, thickness) {
     box(face, base, width + 6, bodyH, 4, 0, centerY, 0);
     for (let i = 0; i < count; i++) {
       const y = KICK + height * (i + 0.5);
-      box(face, materials.facade, width, height - 4, 18, 0, y, 11);
-      if (item.milling && width > 130 && height > 130) {
-        for (const sign of [-1, 1]) {
-          box(face, materials.facade, width, 34, 5, 0, y + sign * (height / 2 - 19), 22);
-          box(face, materials.facade, 34, height - 72, 5, sign * (width / 2 - 17), y, 22);
-        }
-      }
-      if (!turn || item.drawers) {
-        const x = item.drawers ? 0 : -side * (width / 2 - 38);
-        box(face, materials.handles, item.drawers ? 100 : 10, item.drawers ? 10 : 142, 24,
-          x, y + height / 2 - (item.drawers ? 54 : 112), 32);
-      }
+      const grip = item.drawers ? "top" : side === 1 ? "left" : "side";
+      doors(face, materials.facade, width + 5, y - height / 2, y + height / 2, 20, 1, {
+        milling: item.milling, hardware: !turn || item.drawers ? materials.handles : null,
+        grip, gripY: y + Math.max(0, height / 2 - (item.drawers ? 54 : 112)), gripLength: 152,
+      });
     }
     group.add(face);
   }
@@ -237,36 +251,22 @@ export function buildKitchenBase(item, materials, run = [item]) {
     return group;
   }
 
-  const sink = sinkSize(item);
-  const metal = new THREE.MeshStandardMaterial({ color: 0x9ca3a9, metalness: 0.55, roughness: 0.32, envMapIntensity: 0.52 });
+  const sink = kitchenSinkLayout(item);
   const shadow = new THREE.MeshStandardMaterial({ color: 0x242126, roughness: 0.45, envMapIntensity: 0.25 });
-  if (sink) addSink(group, item, sink, metal, shadow);
-  if (item.variant === "k-base-cooktop") addCooktop(group, item, shadow, metal);
+  if (sink) addSink(group, item, sink);
+  if (item.variant === "k-base-cooktop") addCooktop(group, item, shadow, finish(0x9ca3a9, 0.32, 0.55));
   const front = d / 2;
-  const gap = 4;
   if (item.variant !== "k-oven-base" || item.embeddedAppliance) {
     box(group, shadow, w - 1, bodyH, 2, 0, centerY, front + 1);
   }
   function face(x, y, width, height, handle) {
-    const framed = item.milling && width > 150 && height > 130;
-    box(group, materials.facade, width - gap, height - gap, framed ? 12 : 18, x, y,
-      front + (framed ? 8 : 11), framed ? 0.82 : 1);
-    if (framed) {
-      for (const side of [-1, 1]) {
-        box(group, materials.facade, 42, height - gap, 6, x + side * (width - gap - 42) / 2, y, front + 17);
-        box(group, materials.facade, width - gap - 84, 42, 6, x, y + side * (height - gap - 42) / 2, front + 17);
-      }
-    }
-    if (handle == null) return;
-    const vertical = handle !== 0;
-    const hx = x + handle * Math.max(0, width / 2 - 38);
-    const hy = vertical ? y + height / 2 - 112 : y + Math.max(0, height / 2 - 54);
-    const length = Math.min(142, (vertical ? height : width) * 0.66);
-    box(group, materials.handles, vertical ? 10 : length, vertical ? length : 10, 12, hx, hy, front + 45);
-    for (const sign of [-1, 1]) {
-      const offset = sign * (length / 2 - 9);
-      box(group, materials.handles, 9, 9, 20, hx + (vertical ? 0 : offset), hy + (vertical ? offset : 0), front + 30);
-    }
+    const vertical = Boolean(handle);
+    doors(group, materials.facade, width, y - height / 2, y + height / 2, front + 20, 1, {
+      center: x, hardware: handle == null ? null : materials.handles, milling: item.milling,
+      grip: vertical ? (handle < 0 ? "left" : "side") : "top",
+      gripY: y + Math.max(0, height / 2 - (vertical ? 120 : 54)),
+      gripLength: vertical ? 160 : 192,
+    });
   }
 
   if (item.embeddedAppliance) {
@@ -283,7 +283,7 @@ export function buildKitchenBase(item, materials, run = [item]) {
       }
     }
     if (bodyH - ah > 18) face(0, KICK + (bodyH - ah) / 2, w, bodyH - ah, 0);
-  } else if (item.variant === "k-base-dishwasher-450") {
+  } else if (item.variant?.startsWith("k-base-dishwasher-")) {
     face(0, centerY, w, bodyH, 0);
   } else if (item.variant === "k-oven-base") {
     // Keep the oven niche open until the user actually inserts an appliance.
@@ -301,9 +301,9 @@ export function buildKitchenBase(item, materials, run = [item]) {
       const blind = item.variant?.includes("corner") && w >= 700;
       const offset = mixed ? drawerW : blind ? w * 0.45 : 0;
       if (blind) face((offset - w) / 2, centerY, offset, bodyH, null);
-      const doors = blind ? 1 : Math.min(4, item.doorCount || (item.handles === 2 ? 2 : 1));
-      const dw = (w - offset) / doors;
-      for (let i = 0; i < doors; i++) {
+      const doorCount = blind ? 1 : Math.min(4, item.doorCount || (item.handles === 2 ? 2 : 1));
+      const dw = (w - offset) / doorCount;
+      for (let i = 0; i < doorCount; i++) {
         face(-w / 2 + offset + dw * (i + 0.5), centerY, dw, bodyH, i % 2 ? -1 : 1);
       }
     }

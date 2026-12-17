@@ -14,8 +14,8 @@ export function buildCatalogModel(item, w, h, d, materials) {
   else if (item.type === "bed") group = bed(item, materials);
   else if (item.type === "chair" && item.section === "office") group = taskChair(item, materials);
   else if (item.type === "table") group = tableModel(item, materials);
-  else if (item.section === "bathroom") group = bathroomModel(item, materials);
   else {
+    if (item.section === "bathroom") group = bathroomModel(item, materials);
     if (item.section === "kitchen") group = kitchenUnit(item, materials);
     if (!group && !item.embeddedAppliance) group = storageModel(item, materials);
   }

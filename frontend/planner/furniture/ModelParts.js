@@ -5,7 +5,7 @@ export function finish(color, roughness = 0.55, metalness = 0, extra = {}) {
 }
 
 export function mesh(parent, material, geometry, x, y, z) {
-  const part = new THREE.Mesh(window.Texture3D.prepareGeometry(geometry), material);
+  const part = new THREE.Mesh(window.Texture3D.prepareGeometry(geometry, material), material);
   part.position.set(x, y, z);
   parent.add(part);
   return part;
@@ -52,6 +52,20 @@ export function box(g, mat, w, h, d, x, y, z, radius = 0, loft = 0) {
   h = Math.max(1, h);
   d = Math.max(1, d);
   const geo = radius ? roundedBox(w, h, d, radius, loft) : new THREE.BoxGeometry(w, h, d);
+  // The material's repeat is set for the whole cabinet. Sample only the
+  // corresponding part of it on each door, drawer and strip of trim.
+  const panel = mat.userData.panelSize;
+  if (panel && mat.userData.alignPanelGrain && !loft) {
+    const { position, uv } = geo.attributes;
+    // BoxGeometry emits two equally subdivided faces per axis. Use the
+    // original projection even at a bevel where the normals turn.
+    for (let i = 0; i < uv.count; i++) {
+      const axis = Math.floor(3 * i / uv.count);
+      const u = axis === 0 ? -(z + position.getZ(i)) : x + position.getX(i);
+      const v = axis === 1 ? -(z + position.getZ(i)) : y + position.getY(i);
+      uv.setXY(i, 0.5 + u / panel.width, v / panel.height);
+    }
+  }
   return mesh(g, mat, geo, x, y, z);
 }
 
@@ -103,25 +117,27 @@ export function frame(g, mat, w, h, x, y, z, trim = 30, depth = 18) {
 
 // Each row can have its own split. Bounds are elevations, not centre points.
 export function doors(g, mat, w, low, high, z, count, options = {}) {
-  const { center = 0, grip = "side", gripY, hardware, milling = false } = options;
+  const { center = 0, grip = "side", gripY, hardware, milling = false, gripLength } = options;
   const step = w / count,
     height = high - low,
     y = (low + high) / 2;
   for (let i = 0; i < count; i++) {
     const x = center + (i + 0.5 - count / 2) * step;
     box(g, mat, step - 5, height - 5, 18, x, y, z - 9, 3);
-    if (milling && step > 170 && height > 170) frame(g, mat, step - 6, height - 6, x, y, z + 3, 43, 6);
+    const framed = milling && step > 150 && height > 130;
+    if (framed) frame(g, mat, step - 6, height - 6, x, y, z + 3, 43, 6);
     if (!hardware) continue;
-    const vertical = grip === "side";
-    const hx = vertical ? x + (i % 2 ? -1 : 1) * (step / 2 - 42) : x;
-    handle(g, hardware, hx, gripY ?? y, z, Math.min(vertical ? 240 : 176, (vertical ? height : step) * 0.46), vertical);
+    const vertical = grip === "side" || grip === "left";
+    const hx = vertical ? x + (grip === "left" || i % 2 ? -1 : 1) * Math.max(0, step / 2 - 42) : x;
+    const length = Math.min(gripLength ?? (vertical ? 240 : 176), (vertical ? height : step) * 0.46);
+    handle(g, hardware, hx, gripY ?? y, z + (framed ? 6 : 0), length, vertical);
   }
 }
 
-export function drawers(g, mat, hardware, w, low, high, z, count, center = 0) {
+export function drawers(g, mat, hardware, w, low, high, z, count, center = 0, milling = false) {
   const step = (high - low) / count;
   for (let i = 0; i < count; i++) {
-    doors(g, mat, w, low + step * i, low + step * (i + 1), z, 1, { center, hardware, grip: "top" });
+    doors(g, mat, w, low + step * i, low + step * (i + 1), z, 1, { center, hardware, grip: "top", milling });
   }
 }
 

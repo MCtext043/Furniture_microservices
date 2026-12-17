@@ -1,4 +1,4 @@
-import { isWallMounted, overallHeight, sinkOrigin } from "../catalog/HardFurnitureCatalog.js";
+import { basinTap, isWallMounted, kitchenSinkLayout, overallHeight, sinkOrigin } from "../catalog/HardFurnitureCatalog.js";
 import { getRotatedFootprint } from "./Transform3D.js";
 
 function axes(rect) {
@@ -17,16 +17,30 @@ const projection = (points, axis) => points.reduce((range, p) => ({ min: Math.mi
 // Keep the extra clearance local to the tap, leaving the rest of the run usable.
 export function collisionTop(item, other) {
   const top = (Number(item.y) || 0) + overallHeight(item);
-  if (!item.variant?.startsWith("k-") || !isWallMounted(other)) return top;
+  if (!isWallMounted(other)) return top;
   if (item.variant === "k-base-cooktop") return top + 9;
-  if (!item.variant.includes("sink") || item.embeddedAppliance || item.width < 220) return top;
+  const basin = item.type === "bathroom_sink" || item.type === "bath_vanity";
+  const sink = item.variant?.startsWith("k-") && kitchenSinkLayout(item);
+  if (!basin && !sink) return top;
   const [across, forward] = axes(item);
   const relative = corners(other).map(p => ({ x: p.x - item.x, z: p.z - item.z }));
   const x = projection(relative, across);
   const z = projection(relative, forward);
-  const { x: tapX, z: front } = sinkOrigin(item);
-  const tap = front - 28 - Math.min(item.depth - 170, 380) / 2;
-  return x.min < tapX + 30 && x.max > tapX - 30 && z.min < tap + 175 && z.max > tap - 25 ? top + 290 : top + 5;
+  if (basin) {
+    const tap = basinTap(item.type === "bath_vanity" ? item.depth * 0.91 : item.depth);
+    const r = tap.radius * 1.35;
+    const hitsTap = x.min < r && x.max > -r && z.min < tap.z + tap.size * 0.81 && z.max > tap.z - r;
+    return hitsTap ? top : (Number(item.y) || 0) + Number(item.height);
+  }
+  const origin = sinkOrigin(item);
+  const tap = origin.z + sink.tapZ;
+  if (x.min < origin.x + 30 && x.max > origin.x - 30 && z.min < tap + 175 && z.max > tap - sink.tapRadius) {
+    return top + 290;
+  }
+  const bowl = origin.z + sink.bowlZ;
+  const hitsRim = x.min < origin.x + sink.w / 2 + sink.rim && x.max > origin.x - sink.w / 2 - sink.rim &&
+    z.min < bowl + sink.d / 2 + sink.rim && z.max > bowl - sink.d / 2 - sink.rim;
+  return hitsRim ? top + 5 : top;
 }
 
 export function intersectsOriented(a, b, clearance = 0) {

@@ -218,6 +218,23 @@ export function sinkOrigin(item) {
   return { x: side * (item.width - CORNER_DEPTH) / 2, z: (CORNER_DEPTH - item.depth) / 2 };
 }
 
+// Millimetres relative to the fixture origin. Leave a strip of worktop
+// behind the tap for a wall panel, even on a shallow kitchen base.
+export function kitchenSinkLayout(item) {
+  if (!item.variant?.includes("sink") || item.embeddedAppliance || item.width < 220) return null;
+  const d = Math.min(item.depth - 170, 380);
+  const bowlZ = 28;
+  const rim = 13;
+  const tapRadius = 25;
+  const tapZ = bowlZ - d / 2 - rim - 8 - tapRadius;
+  return { w: Math.min(item.width - 100, 490), d, bowlZ, rim, tapRadius, tapZ };
+}
+
+export function basinTap(depth) {
+  const size = Math.min(186, depth * 0.4);
+  return { z: -depth * 0.35, size, radius: size * 0.094 };
+}
+
 // Catalog heights refer to the case or work surface. Include fixed fittings
 // when checking overhead clearance without changing saved dimensions/pricing.
 export function overallHeight(item) {
@@ -227,7 +244,7 @@ export function overallHeight(item) {
   if (item.type === "bathroom_sink" || item.type === "bath_vanity") {
     const basinH = item.type === "bath_vanity" ? h * .177 : h;
     const depth = item.type === "bath_vanity" ? item.depth * .91 : item.depth;
-    return h - basinH * .27 + Math.min(186, depth * .4) + 8;
+    return h - basinH * .27 + basinTap(depth).size + 8;
   }
   return h;
 }

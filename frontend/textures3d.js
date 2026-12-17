@@ -6,6 +6,7 @@
   }
   const proceduralBundleCache = new Map();
   const externalBundleCache = new Map();
+  const materialLoads = new WeakMap();
   const warnedMissingBundles = new Set();
   const panelGeometryCache = new Map();
   const PBR_ASSET_BASE = "./frontend-assets/textures";
@@ -23,13 +24,14 @@
     laminate_grey: { material: "laminate", dir: "laminate/gray-laminate", files: { map: "basecolor-v2.png" }, realWidthMm: 1100, realHeightMm: 1100, roughness: 0.5, normalScale: 0.28, clearcoat: 0.1, thicknessMm: 18 },
     countertop: { material: "stone", dir: "stone/countertop-sand", files: { map: "basecolor-v2.png" }, realWidthMm: 1000, realHeightMm: 1000, roughness: 0.44, normalScale: 0.2, thicknessMm: 38 },
     mdf_film_matte: { material: "mdf", dir: "mdf/matte-soft", files: { map: "basecolor-v2.png" }, realWidthMm: 900, realHeightMm: 900, roughness: 0.72, normalScale: 0.11, clearcoat: 0.08, thicknessMm: 18 },
-    mdf_film_gloss: { material: "laminate", dir: "laminate/gray-laminate", files: { map: "basecolor-v2.png" }, realWidthMm: 900, realHeightMm: 900, roughness: 0.22, normalScale: 0.12, clearcoat: 0.6, thicknessMm: 18 },
+    mdf_film_gloss: { material: "mdf", dir: "mdf/matte-soft", files: { map: "basecolor-v2.png" }, realWidthMm: 900, realHeightMm: 900, roughness: 0.22, normalScale: 0.12, clearcoat: 0.6, thicknessMm: 18 },
     mdf_enamel: { material: "mdf", dir: "mdf/matte-soft", files: { map: "basecolor-v2.png" }, realWidthMm: 900, realHeightMm: 900, roughness: 0.38, normalScale: 0.1, clearcoat: 0.25, thicknessMm: 18 },
     mdf_plastic: { material: "laminate", dir: "laminate/gray-laminate", files: { map: "basecolor-v2.png" }, realWidthMm: 900, realHeightMm: 900, roughness: 0.32, normalScale: 0.12, clearcoat: 0.35, thicknessMm: 18 },
-    countertop_skif: { material: "laminate", dir: "laminate/gray-laminate", files: { map: "basecolor-v2.png" }, realWidthMm: 1000, realHeightMm: 1000, roughness: 0.46, normalScale: 0.14, clearcoat: 0.12, thicknessMm: 38 },
+    countertop_skif: { material: "laminate", dir: "stone/countertop-sand", files: { map: "basecolor-v2.png" }, realWidthMm: 1000, realHeightMm: 1000, roughness: 0.46, normalScale: 0.14, clearcoat: 0.12, thicknessMm: 38 },
     countertop_kedr: { material: "wood", dir: "wood/light-oak", files: { map: "basecolor.png" }, realWidthMm: 1000, realHeightMm: 1000, roughness: 0.55, normalScale: 0.22, thicknessMm: 38 },
     countertop_quartz: { material: "stone", dir: "stone/countertop-sand", files: { map: "basecolor-v2.png" }, realWidthMm: 1000, realHeightMm: 1000, roughness: 0.42, normalScale: 0.18, thicknessMm: 38 },
-    countertop_compact: { material: "laminate", dir: "laminate/gray-laminate", files: { map: "basecolor-v2.png" }, realWidthMm: 1000, realHeightMm: 1000, roughness: 0.35, normalScale: 0.14, clearcoat: 0.22, thicknessMm: 12 },
+    countertop_compact: { material: "laminate", dir: "laminate/gray-laminate", files: { map: "basecolor-v2.png" }, realWidthMm: 600, realHeightMm: 600, roughness: 0.35, normalScale: 0.14, clearcoat: 0.22, thicknessMm: 12 },
+    stone_marble: { material: "stone", dir: "stone/countertop-sand", files: { map: "basecolor-v2.png" }, realWidthMm: 1400, realHeightMm: 1400, roughness: 0.26, normalScale: 0.08 },
     "wood:default": { material: "wood", dir: "wood/light-oak", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 18 },
     "board:default": { material: "board", dir: "board/white-board", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 18 },
     "fabric:default": { material: "fabric", dir: "fabric/gray-weave", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 30 },
@@ -118,7 +120,7 @@
         const u = canvasLuminance(src.data, size, x, y - 1);
         const d = canvasLuminance(src.data, size, x, y + 1);
         const nx = (l - r) * strength;
-        const ny = (u - d) * strength;
+        const ny = (d - u) * strength;
         const nz = 1;
         const len = Math.hypot(nx, ny, nz) || 1;
         out.data[idx] = ((nx / len) * 0.5 + 0.5) * 255;
@@ -216,10 +218,13 @@
     const libKey = externalLibraryKey(type, variant);
     const meta = FILE_TEXTURE_LIBRARY[libKey];
     if (!meta || !window.THREE) return null;
-    if (externalBundleCache.has(libKey)) return externalBundleCache.get(libKey);
+    if (!meta.files) return null;
+    // Several finishes use the same grain. Decode and derive maps once per asset.
+    const assetKey = meta.dir + JSON.stringify(meta.files);
+    if (externalBundleCache.has(assetKey)) return externalBundleCache.get(assetKey);
 
     const bundlePromise = (async () => {
-      const bundle = { meta, source: "external", textures: {} };
+      const bundle = { source: "external", textures: {} };
       let foundAny = false;
 
       for (const [key, fileName] of Object.entries(meta.files || {})) {
@@ -237,10 +242,23 @@
         warnMissingBundle(type, variant);
         return null;
       }
+      if (bundle.textures.map) {
+        const sample = document.createElement("canvas");
+        sample.width = sample.height = 512;
+        const ctx = sample.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(bundle.textures.map.image, 0, 0, 512, 512);
+        // Keep relief aligned with the actual grain. Roughness maps multiply
+        // the finish roughness, so a matte finish should stay close to 1.
+        bundle.textures.normalMap ??= normalMapFromCanvas(sample, 3.2);
+        bundle.textures.roughnessMap ??= scalarMapFromCanvas(sample, lum => 1 - lum * 0.15);
+        ctx.drawImage(sample, 0, 0, 1, 1);
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        bundle.average = new THREE.Color((r << 16) | (g << 8) | b);
+      }
       return bundle;
     })();
 
-    externalBundleCache.set(libKey, bundlePromise);
+    externalBundleCache.set(assetKey, bundlePromise);
     return bundlePromise;
   }
 
@@ -403,7 +421,9 @@
     const key = `${type}:${variant || "default"}`;
     if (proceduralBundleCache.has(key)) return proceduralBundleCache.get(key);
 
-    const size = TEXTURE_SIZE;
+    // A small fallback avoids generating four full-size images per finish
+    // while the actual tile is loading, especially in the mobile picker.
+    const size = FILE_TEXTURE_LIBRARY[variant]?.files ? 256 : TEXTURE_SIZE;
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
@@ -484,6 +504,13 @@
   function createSurfaceMaterial(type, variant, colorHex, options = {}) {
     if (!window.THREE) return null;
     const definition = getMaterialDefinition(type, variant);
+    if (type === "ceramic" || type === "glass" || variant === "chrome_polished") {
+      const glass = type === "glass";
+      return new THREE.MeshStandardMaterial({
+        color: colorHex, roughness: glass ? 0.12 : type === "metal" ? 0.15 : 0.23,
+        metalness: type === "metal" ? 0.93 : 0, transparent: glass, opacity: glass ? 0.25 : 1, depthWrite: !glass,
+      });
+    }
     const widthMm = options.widthMm || definition.realWidthMm;
     const heightMm = options.heightMm || definition.realHeightMm;
     const transform = buildTextureTransform(widthMm, heightMm, definition, options.orientation || "horizontal");
@@ -498,14 +525,14 @@
     });
 
     material.userData.materialDefinition = definition;
+    material.userData.panelSize = { width: widthMm, height: heightMm };
     applyBundleToMaterial(material, procedural, transform, type);
 
-    loadExternalBundle(type, variant).then((external) => {
+    const ready = loadExternalBundle(type, variant).then((external) => {
       if (!external) return;
       const enriched = {
         ...procedural,
         ...external,
-        textures: { ...procedural.textures, ...external.textures },
         source: "external",
         definition,
         roughness: type === "wood" ? 0.48 : definition.roughness,
@@ -513,14 +540,31 @@
         normalScale: definition.normalScale,
         clearcoat: definition.clearcoat,
       };
+      // Shared tiles retain their detail while the finish controls the tint.
+      if (external.average && colorHex && /^(mdf_|countertop_|stone_marble)/.test(variant)) {
+        const tint = new THREE.Color(colorHex);
+        for (const channel of ["r", "g", "b"]) {
+          material.color[channel] *= tint[channel] / Math.max(external.average[channel], 0.01);
+        }
+      }
       applyBundleToMaterial(material, enriched, transform, type);
       window.__requestRoom3DRender?.();
     });
-
+    materialLoads.set(material, ready.catch(() => warnMissingBundle(type, variant)));
     return material;
   }
 
-  function prepareGeometry(geometry) {
+  function prepareGeometry(geometry, material) {
+    if (material?.vertexColors && !geometry.attributes.color) {
+      // Occlusion inside a narrow door reveal is below the shadow map resolution.
+      const normals = geometry.attributes.normal;
+      const colors = [];
+      for (let i = 0; i < normals.count; i++) {
+        const shade = 0.23 + 0.77 * Math.max(0, normals.getZ(i)) ** 2;
+        colors.push(shade, shade, shade);
+      }
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    }
     copyUvToUv2(geometry);
     return geometry;
   }
@@ -563,7 +607,7 @@
 
   function panelMesh(width, height, depth, material, options = {}) {
     const geometry = createRoundedPanelGeometry(width, height, depth, options.radiusMm || 1.6);
-    return new THREE.Mesh(geometry, material);
+    return new THREE.Mesh(prepareGeometry(geometry, material), material);
   }
 
   function bodyLuminance(bodyMat) {
@@ -1361,6 +1405,7 @@
 
   window.Texture3D = {
     getMaterialDefinition,
+    whenReady: material => materialLoads.get(material),
     getMaterialMaps(type, variant) {
       return getProceduralBundle(type, variant)?.textures || null;
     },

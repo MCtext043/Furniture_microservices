@@ -155,12 +155,57 @@ function media(g, item, m) {
   box(g, finish(0x192331, 0.13, 0.45), tv - 24, (tv * 9) / 16 - 24, 5, 0, (low + h * 0.86) / 2, -z + 95, 2);
 }
 
+// Freestanding and suspended cases share the kitchen's fronts and fittings.
+function cabinet(g, item, m) {
+  const { width: w, depth: d, height: h, variant: v, wallMounted, milling } = item;
+  const low = wallMounted ? 0 : Math.min(90, h * 0.12);
+  const cap = wallMounted ? 0 : item.countertopType === "compact" ? 12 : 26;
+  const top = h - cap;
+  const z = d / 2;
+  if (low) plinth(g, m.body, w, low, d);
+  if (cap) box(g, m.countertop, w, cap, d, 0, top + cap / 2, 0, 3);
+  carcass(g, m.body, w, top - low, d - 22, 0, (top + low) / 2, -11, m.back);
+  box(g, finish(0x443d36), w - 4, top - low - 4, 4, 0, (top + low) / 2, z - 20);
+  const count = item.drawers || 0;
+  const hardware = m.handles;
+  if (!count) {
+    const n = Math.min(4, item.doorCount || (item.handles === 2 ? 2 : 1));
+    doors(g, m.facade, w, low, top, z, n, {
+      hardware, milling, gripY: wallMounted ? Math.min(h / 2, 120) : top - Math.min(135, (top - low) / 2),
+      gripLength: 160,
+    });
+    return;
+  }
+  const buffet = v === "l-sideboard";
+  const split = count % 2 === 0 && (v === "w-island" || v === "w-dresser");
+  const bays = split ? 2 : 1;
+  const span = buffet ? w * 0.4 : w / bays;
+  const rows = count / bays;
+  for (let b = 0; b < bays; b++) {
+    const center = (b - (bays - 1) / 2) * span;
+    drawers(g, m.facade, hardware, span, low, top, z, rows, center, milling);
+  }
+  if (v === "o-file") {
+    const step = (top - low) / rows;
+    for (let i = 0; i < rows; i++) {
+      const y = low + step * (i + 0.72);
+      box(g, hardware, 124, 37, 5, 0, y, z + 2.5, 2);
+      box(g, m.back, 112, 25, 2, 0, y, z + 6, 1);
+    }
+  }
+  if (buffet) {
+    for (const side of [-1, 1]) {
+      doors(g, m.facade, (w - span) / 2, low, top, z, 1, {
+        center: side * (w + span) / 4, grip: side < 0 ? "side" : "left", hardware, milling,
+      });
+    }
+  }
+}
+
 export function storageModel(item, m) {
   const { width: w, depth: d, height: h, variant: v, section, type } = item;
   const g = new THREE.Group(),
     z = d / 2;
-  // The basic picker also uses k-wall-hinged but supplies an explicit door count.
-  if (v === "k-wall-hinged" && item.doorCount) return null;
   if (["l-display", "k-wall-glass", "k-wall-glass-double"].includes(v)) return displayCabinet(item, m);
   if (v === "l-tv" || v === "l-media-wall") media(g, item, m);
   else if (v === "w-open-double" || v === "w-corner-open") openWardrobe(g, item, m);
@@ -197,7 +242,7 @@ export function storageModel(item, m) {
         }
       }
     }
-  } else if (["b-overbed", "w-overhead", "k-wall-hinged", "o-wall"].includes(v)) {
+  } else if (["b-overbed", "w-overhead", "o-wall"].includes(v)) {
     const count = v === "b-overbed" ? 4 : v === "w-overhead" ? 3 : 2;
     const dark = finish(0x453e35);
     box(g, m.body, w, h, d - 25, 0, h / 2, -12.5, 2);
@@ -225,6 +270,8 @@ export function storageModel(item, m) {
     box(g, m.facade, w, 38, d, 0, h - 19, 0, 8);
     handle(g, m.handles, 0, h - 76, z - 6, 184);
     for (const s of [-1, 1]) box(g, m.handles, 90, 54, 10, w * 0.34 * s, h - 40, -z);
+  } else if (type === "cabinet" && section !== "kitchen" && !(item.drawers && item.doorCount)) {
+    cabinet(g, item, m);
   } else return null;
   return g;
 }

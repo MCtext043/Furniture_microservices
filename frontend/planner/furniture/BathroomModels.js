@@ -1,11 +1,12 @@
 import { washerNicheHeight } from "./EmbeddedAppliance.js";
+import { basinTap } from "../catalog/HardFurnitureCatalog.js";
 import { applianceModel } from "./ApplianceModels.js";
 import { box, carcass, doors, drawers, finish, mesh, pipe, plinth, post, ring, rod } from "./ModelParts.js";
 import { mirror } from "./Mirror.js";
 
 // Consecutive horizontal contours describe the outside, rim and inside of
 // each piece of sanitary ware. Darker inner rings give the bowl depth.
-function porcelain(g, profiles, exponent, offsetZ = 0) {
+function porcelain(g, profiles, exponent, offsetZ = 0, surface) {
   const pos = [],
     colors = [],
     index = [],
@@ -27,12 +28,21 @@ function porcelain(g, profiles, exponent, offsetZ = 0) {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(index);
   geo.computeVertexNormals();
-  const mat = finish(0xf6f5f0, 0.23, 0, { vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 0.22 });
+  const mat = surface || finish(0xf6f5f0, 0.23);
+  mat.vertexColors = true;
+  mat.side = THREE.DoubleSide;
+  mat.envMapIntensity = 0.22;
+  if (mat.map) {
+    const width = Math.max(...profiles.map(row => row[0]), 1);
+    const depth = Math.max(...profiles.map(row => row[1]), 1);
+    const uv = [];
+    for (let i = 0; i < pos.length; i += 3) uv.push(0.5 + pos[i] / width, 0.5 - pos[i + 2] / depth);
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  }
   return mesh(g, mat, geo, 0, 0, offsetZ);
 }
 
-function faucet(g, steel, x, y, z, size) {
-  const r = size * 0.094;
+function faucet(g, steel, x, y, { z, size, radius: r }) {
   post(g, steel, r * 1.35, 8, x, y + 4, z);
   post(g, steel, r, size, x, y + size / 2, z);
   box(g, steel, r * 1.64, 17, size * 0.83, x, y + size * 0.81, z + size * 0.38, 6);
@@ -40,7 +50,7 @@ function faucet(g, steel, x, y, z, size) {
   box(g, steel, r * 1.9, 8, size * 0.54, x, y + size + 4, z + size * 0.18, 3);
 }
 
-function basin(g, w, d, h, y, steel) {
+function basin(g, w, d, h, y, steel, surface) {
   const bowl = d * 0.797;
   porcelain(
     g,
@@ -59,14 +69,15 @@ function basin(g, w, d, h, y, steel) {
     ],
     0.83,
     d * 0.084,
+    surface,
   );
   post(g, steel, 28, 5, 0, y + h * 0.192, d * 0.084);
   ring(g, steel, 28, 3, 0, y + h * 0.21, d * 0.084, true);
-  box(g, finish(0xedede9), w * 0.61, h * 0.75, d * 0.18, 0, y + h * 0.375, -d * 0.366, 14);
-  faucet(g, steel, 0, y + h * 0.73, -d * 0.392, Math.min(186, d * 0.4));
+  box(g, surface || finish(0xedede9), w * 0.61, h * 0.75, d * 0.18, 0, y + h * 0.375, -d * 0.366, 14);
+  faucet(g, steel, 0, y + h * 0.73, basinTap(d));
 }
 
-function tub(g, w, h, d, steel) {
+function tub(g, w, h, d, steel, surface) {
   porcelain(
     g,
     [
@@ -84,12 +95,14 @@ function tub(g, w, h, d, steel) {
       [0, 0, h * 0.18, 0.51],
     ],
     0.63,
+    0,
+    surface,
   );
   post(g, steel, 35, 6, w * 0.243, h * 0.18, d * 0.085);
   ring(g, steel, 32, 5, w * 0.243, h * 0.19, d * 0.085, true);
 }
 
-function shower(g, w, h, d, steel) {
+function shower(g, w, h, d, steel, frameFinish) {
   const z = d / 2,
     glass = finish(0x91bbc3, 0.17, 0.13, {
       transparent: true,
@@ -97,7 +110,7 @@ function shower(g, w, h, d, steel) {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-  const trim = finish(0x373f42, 0.34, 0.47),
+  const trim = frameFinish || finish(0x373f42, 0.34, 0.47),
     white = finish(0xf3f1e8);
   box(g, white, w, 78, d, 0, 39, 0, 20);
   post(g, steel, 39, 5, -w * 0.31, 80, -d * 0.3);
@@ -133,9 +146,8 @@ function shower(g, w, h, d, steel) {
   rod(g, steel, 17, [x + 186, h * 0.637, -z + 74], [x + 186, h * 0.727, -z + 30]);
 }
 
-function toilet(g, w, h, d, steel) {
-  const white = finish(0xf1f1ea, 0.24),
-    top = h * 0.516;
+function toilet(g, w, h, d, steel, white, surface) {
+  const top = h * 0.516;
   box(g, white, w * 0.88, h * 0.94, d * 0.282, 0, h * 0.47, -d * 0.35, 36);
   box(g, white, w * 0.917, h * 0.051, d * 0.31, 0, h * 0.966, -d * 0.35 + 4, 15);
   post(g, steel, 32, 7, 0, h * 0.993, -d * 0.366);
@@ -154,10 +166,11 @@ function toilet(g, w, h, d, steel) {
     ],
     0.81,
     d * 0.054,
+    surface,
   );
   const seat = post(g, white, 1, 24, 0, top + 18, d * 0.127, 1, 64);
   seat.scale.set(w * 0.47, 1, d * 0.345);
-  const lid = post(g, finish(0xfcfbf4, 0.22), 1, 19, 0, top + 44, d * 0.127, 1, 64);
+  const lid = post(g, white, 1, 19, 0, top + 44, d * 0.127, 1, 64);
   lid.scale.set(w * 0.48, 1, d * 0.354);
   for (const side of [-1, 1]) box(g, steel, 44, 28, 38, w * side * 0.226, top + 24, -d * 0.179, 9);
 }
@@ -167,18 +180,19 @@ export function bathroomModel(item, m) {
   const g = new THREE.Group(),
     steel = finish(0x9ca8ac, 0.23, 0.69),
     z = d / 2;
+  const surface = ["ceramic_black", "ceramic_white", "stone_marble"].includes(item.texture) ? m.interior : null;
   switch (type) {
     case "bathroom_bathtub":
-      tub(g, w, h, d, steel);
+      tub(g, w, h, d, steel, surface);
       break;
     case "bathroom_sink":
-      basin(g, w, d, h, 0, steel);
+      basin(g, w, d, h, 0, steel, surface);
       break;
     case "bathroom_shower":
-      shower(g, w, h, d, steel);
+      shower(g, w, h, d, steel, ["metal_graphite", "chrome_polished"].includes(item.texture) ? m.body : null);
       break;
     case "bathroom_toilet":
-      toilet(g, w, h, d, steel);
+      toilet(g, w, h, d, steel, surface ? m.body : finish(0xf1f1ea, 0.24), surface);
       break;
     case "bathroom_mirror":
       box(g, steel, w, h, d, 0, h / 2, 0, 11);

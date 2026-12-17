@@ -66,6 +66,40 @@ test("the mixer blocks a low cabinet above the sink but not beside it", () => {
   assert.equal(moveOnWall({ ...low, y: 1120 }, [sink], room, true).y, 1140);
 });
 
+const mirror = { id: "mirror", type: "bathroom_mirror", width: 800, depth: 40, height: 900, y: 950 };
+
+test("a slim mirror fits behind the kitchen mixer down to the worktop on every wall", () => {
+  for (const [rotationY, x, z] of [[0, 2000, 280], [90, 3720, 1500], [180, 2000, 2720], [270, 280, 1500]]) {
+    const sink = { ...base, variant: "k-sink", rotationY, x, z };
+    const panel = { ...mirror, rotationY, x, z };
+    const mounted = placeOnWall(panel, [sink], room);
+    assert.deepEqual(mounted, onWall(panel, room));
+    assert.ok(resolvePlanarPlacement(sink, [mounted], room));
+    assert.equal(moveOnWall({ ...panel, y: 835 }, [sink], room, true)?.y, 850);
+    assert.equal(moveOnWall({ ...panel, y: 849 }, [sink], room), null);
+    assert.equal(moveOnWall({ ...panel, depth: 80 }, [sink], room), null);
+  }
+});
+
+test("a mirror clears the tap on a narrow or corner sink, but a mirrored cabinet hits it", () => {
+  for (const [variant, width, depth] of [["k-special-sink-600", 600, 560], ["k-special-sink-corner", 900, 900]]) {
+    const sink = { ...base, variant, width, depth, z: depth / 2 };
+    const panel = { ...mirror, x: sink.x, y: 850 };
+    assert.ok(moveOnWall(panel, [sink], room));
+    assert.equal(moveOnWall({ ...panel, variant: "ba-mirror", type: "cabinet", depth: 180 }, [sink], room), null);
+  }
+});
+
+test("bathroom mirrors clear the mixer but cannot pass through the basin", () => {
+  for (const [type, depth, height, y] of [["bathroom_sink", 480, 180, 750], ["bath_vanity", 500, 850, 0]]) {
+    const sink = { id: "basin", type, depth, height, y, x: 2000, z: depth / 2, width: 600 };
+    const panel = { ...mirror, x: sink.x, y: height + y };
+    assert.ok(moveOnWall(panel, [sink], room));
+    assert.equal(moveOnWall({ ...panel, y: panel.y - 1 }, [sink], room), null);
+    assert.equal(moveOnWall({ ...panel, depth: 180 }, [sink], room), null);
+  }
+});
+
 test("floor items can move under a wall unit, but cannot intersect it or land on top", () => {
   const cabinet = onWall(upper, room);
   assert.equal(resolvePlanarPlacement(base, [cabinet], room).y, 0);

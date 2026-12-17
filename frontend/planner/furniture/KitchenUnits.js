@@ -1,8 +1,39 @@
-import { box, doors, drawers, finish, handle, plinth } from "./ModelParts.js";
-import { cookingFront } from "./ApplianceModels.js";
+import { box, carcass, doors, drawers, finish, handle, plinth } from "./ModelParts.js";
+import { applianceModel, cookingFront } from "./ApplianceModels.js";
+
+function wallCabinet(g, item, m) {
+  const { width: w, depth: d, height: h, variant: v = "" } = item;
+  const open = item.type === "shelf";
+  const lift = v.includes("lift");
+  const hood = v === "k-wall-hood";
+  const inset = open ? 0 : 22;
+  const low = hood ? Math.min(42, h * 0.18) : 0;
+  carcass(g, m.body, w, h - low, d - inset, 0, (h + low) / 2, -inset / 2, m.back);
+  if (open) {
+    const cubes = v === "k-wall-open-cubes";
+    const rows = cubes ? 2 : 3;
+    for (let i = 1; i < rows; i++) {
+      box(g, m.interior, w - 36, 18, d - 14, 0, h * i / rows, -1, 2);
+    }
+    if (cubes) {
+      for (const side of [-1, 1]) box(g, m.body, 18, h / 2 - 27, d - 14, 0, h / 2 + side * (h / 4 - 4.5), -1, 2);
+    }
+    return;
+  }
+  if (hood) g.add(applianceModel("appliance_hood_builtin", w, low / 0.18, d));
+  const count = Math.min(4, item.doorCount || (item.handles === 2 || v === "k-wall-hinged" ? 2 : 1));
+  const face = d / 2;
+  box(g, finish(0x443d36), w - 4, h - low - 4, 4, 0, (h + low) / 2, face - 20);
+  doors(g, m.facade, w, low, h, face, count, {
+    hardware: m.handles, milling: item.milling,
+    grip: lift || hood ? "top" : "side",
+    gripY: low + Math.min((h - low) / 2, lift || hood ? 47 : 120),
+    gripLength: lift ? Math.min(w * 0.36, 320) : 160,
+  });
+}
 
 function column(g, item, m) {
-  const { width: w, depth: d, height: h, variant: v } = item;
+  const { width: w, depth: d, height: h, variant: v = "" } = item;
   const z = d / 2,
     bottom = 90,
     dark = finish(0x413b35);
@@ -63,9 +94,15 @@ function upperCorner(g, item, m) {
   const dark = finish(0x5b5146);
   box(g, dark, w - arm, h - 3, 3, -arm / 2, h / 2, front + 1);
   box(g, dark, 3, h - 3, length, bend - 1, h / 2, arm / 2);
-  box(g, m.facade, w - arm - 25, h - 6, 18, -arm / 2 - 10, h / 2, front + 11, 2);
-  box(g, m.facade, 18, h - 6, length - 25, bend - 11, h / 2, arm / 2 + 10, 2);
-  handle(g, m.handles, -w / 2 + 42, 124, front + 20, 150, true);
+  doors(g, m.facade, w - arm - 20, 0, h, front + 20, 1, {
+    center: -arm / 2 - 10, hardware: m.handles, grip: "left", gripY: Math.min(h / 2, 120),
+    gripLength: 160, milling: item.milling,
+  });
+  const returnFace = new THREE.Group();
+  returnFace.rotation.y = -Math.PI / 2;
+  returnFace.position.set(bend, 0, arm / 2 + 10);
+  doors(returnFace, m.facade, length - 20, 0, h, 20, 1, { milling: item.milling });
+  g.add(returnFace);
 }
 
 function island(g, item, m) {
@@ -78,29 +115,31 @@ function island(g, item, m) {
     bd = d - overhang - 32,
     x = -sideClear / 2,
     z = overhang / 2 - 16;
-  const top = h - 40,
+  const thickness = item.countertopType === "compact" ? 12 : 38;
+  const top = h - thickness,
     dark = finish(0x53463d);
-  box(g, m.countertop, w, 40, d, 0, h - 20, 0, 5);
-  plinth(g, dark, bw, 88, bd, x, z);
-  box(g, m.facade, bw, top - 88, bd - 21, x, (top + 88) / 2, z - 10.5, 2);
+  box(g, m.countertop, w, thickness, d, 0, h - thickness / 2, 0, 4);
+  plinth(g, finish(0xada59a, 0.72), bw, 88, bd, x, z);
+  box(g, m.body, bw, top - 88, bd - 21, x, (top + 88) / 2, z - 10.5, 2);
   const face = z + bd / 2;
   box(g, dark, bw - 6, top - 92, 3, x, (top + 88) / 2, face - 20);
   if (peninsula) {
-    drawers(g, m.facade, m.handles, bw, 88, top, face, 2, x);
+    drawers(g, m.facade, m.handles, bw, 88, top, face, 2, x, item.milling);
     box(g, m.countertop, 36, top, d - 5, w / 2 - 21, top / 2, 0, 3);
   } else {
-    const bays = seating ? 3 : 2;
+    const bays = seating ? 3 : (v === "k-special-island-1200" || item.drawers === 3 ? 1 : 2);
+    const rows = seating ? 3 : Math.max(1, Math.round((item.drawers || 4) / bays));
     for (let i = 0; i < bays; i++) {
       const cx = ((i + 0.5 - bays / 2) * bw) / bays;
-      drawers(g, m.facade, m.handles, bw / bays, 88, top, face, seating ? 3 : 2, cx);
+      drawers(g, m.facade, m.handles, bw / bays, 88, top, face, rows, cx, item.milling);
     }
     if (seating) {
-      for (const s of [-1, 1]) box(g, m.facade, 28, top, d - 6, s * (w / 2 - 15), top / 2, 0, 3);
+      for (const s of [-1, 1]) box(g, m.body, 28, top, d - 6, s * (w / 2 - 15), top / 2, 0, 3);
     } else {
       const rear = new THREE.Group();
       rear.rotation.y = Math.PI;
       g.add(rear);
-      doors(rear, m.facade, bw, 88, top, bd / 2 - z + 19, 4, { hardware: m.handles, gripY: top - 160 });
+      doors(rear, m.facade, bw, 88, top, bd / 2 - z + 19, bays * 2, { hardware: m.handles, gripY: top - 160, milling: item.milling });
     }
   }
 }
@@ -108,10 +147,11 @@ function island(g, item, m) {
 export function kitchenUnit(item, m) {
   const v = item.variant || "",
     g = new THREE.Group();
-  if (v.startsWith("k-tall-") && v !== "k-tall-pantry") column(g, item, m);
+  if (v.startsWith("k-tall-") || (!v && item.type === "wardrobe" && !item.embeddedAppliance)) column(g, item, m);
   else if (item.embeddedAppliance) return null;
   else if (v === "k-wall-corner" || v === "k-wall-corner-900") upperCorner(g, item, m);
-  else if (["k-peninsula", "k-special-island-2000", "k-special-island-seating"].includes(v)) island(g, item, m);
+  else if ((item.wallMounted || v.startsWith("k-wall-")) && !v.includes("glass")) wallCabinet(g, item, m);
+  else if (v === "k-peninsula" || v === "k-island" || v.startsWith("k-special-island-")) island(g, item, m);
   else return null;
   return g;
 }
