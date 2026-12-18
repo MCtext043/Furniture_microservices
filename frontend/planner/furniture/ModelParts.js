@@ -123,9 +123,10 @@ export function doors(g, mat, w, low, high, z, count, options = {}) {
     y = (low + high) / 2;
   for (let i = 0; i < count; i++) {
     const x = center + (i + 0.5 - count / 2) * step;
-    box(g, mat, step - 5, height - 5, 18, x, y, z - 9, 3);
+    const gap = height < 400 ? 8 : 6;
+    box(g, mat, step - 6, height - gap, 18, x, y, z - 9, 4);
     const framed = milling && step > 150 && height > 130;
-    if (framed) frame(g, mat, step - 6, height - 6, x, y, z + 3, 43, 6);
+    if (framed) frame(g, mat, step - 6, height - gap, x, y, z + 3, 43, 6);
     if (!hardware) continue;
     const vertical = grip === "side" || grip === "left";
     const hx = vertical ? x + (grip === "left" || i % 2 ? -1 : 1) * Math.max(0, step / 2 - 42) : x;

@@ -1,3 +1,5 @@
+import { initPickerGroups } from "/planner-modules/catalog/PickerGroups.js";
+import { initFinishPickers } from "/planner-modules/catalog/FinishPicker.js";
 import { FurnitureRegistry } from "/planner-modules/furniture/FurnitureRegistry.js";
 import { registerBuiltInFurniture } from "/planner-modules/furniture/definitions/index.js";
 import { migrateLegacyObject, migrateScene, toLegacyObject } from "/planner-modules/persistence/migrations.js";
@@ -25,6 +27,7 @@ import { crmMediaType, crmStatusLabel } from "./crm/orderPresentation.js";
 
 const furnitureRegistry = registerBuiltInFurniture(new FurnitureRegistry());
 let furnitureThumbnailRenderer = null;
+let refreshFinishPickers = () => {};
 const APP_MODE = window.APP_MODE || "user";
 const LS_API = "furniture_gateway_url";
 const LS_TOKEN = "furniture_jwt";
@@ -188,6 +191,11 @@ const typePresets = {
 };
 
 const texturePresets = {
+  walnut: { title: "Американский орех", material: "wood", color: "#834d32" },
+  ash: { title: "Ясень натуральный", material: "wood", color: "#dfbf9c" },
+  parquet: { title: "Дубовая ёлочка", material: "wood", color: "#ba8048" },
+  travertine: { title: "Травертин", material: "stone", color: "#d5b897" },
+  sage: { title: "Штукатурка шалфей", material: "wall", color: "#9da084" },
   wood_dark_oak: { title: "Темный дуб", material: "wood", color: "#6B4423" },
   wood_oak: { title: "Светлый дуб", material: "wood", color: "#B68655" },
   board_black: { title: "Черное ДСП", material: "board", color: "#222629" },
@@ -251,14 +259,14 @@ const allowedMaterialsByType = {
   bathroom_toilet: ["ceramic_white", "ceramic_black"],
   bathroom_shower: ["glass_clear", "metal_graphite", "chrome_polished"],
   bathroom_mirror: ["glass_clear"],
-  bath_vanity: ["mdf_film_matte", "mdf_film_gloss", "mdf_enamel", "mdf_plastic", "wood_oak", "wood_dark_oak", "stone_marble"],
+  bath_vanity: ["mdf_film_matte", "mdf_film_gloss", "mdf_enamel", "mdf_plastic", "wood_oak", "wood_dark_oak", "walnut", "ash", "stone_marble"],
 };
 
 function allowedObjectMaterials(type) {
   if (allowedMaterialsByType[type]) return allowedMaterialsByType[type];
   if (String(type).startsWith("appliance_")) return ["metal_graphite", "board_white", "board_black"];
-  if (["sofa", "armchair", "chair", "bed"].includes(type)) return ["fabric_gray", "wood_oak", "wood_dark_oak"];
-  return ["wood_dark_oak", "wood_oak", "mdf_matte", "board_white", "board_black", "laminate_grey", "countertop", "metal_graphite", "mdf_film_matte", "mdf_film_gloss", "mdf_enamel", "mdf_plastic"];
+  if (["sofa", "armchair", "chair", "bed"].includes(type)) return ["fabric_gray", "wood_oak", "wood_dark_oak", "walnut", "ash"];
+  return ["wood_dark_oak", "wood_oak", "walnut", "ash", "mdf_matte", "board_white", "board_black", "laminate_grey", "countertop", "metal_graphite", "mdf_film_matte", "mdf_film_gloss", "mdf_enamel", "mdf_plastic"];
 }
 
 function sameOriginApiBase() {
@@ -1960,7 +1968,7 @@ function createDemoObjects() {
   state.objects3d = [
     { id: makeId(), type: "wardrobe", texture: "wood_dark_oak", name: "Шкаф Verona", width: 1400, depth: 600, height: 2200, x: 5000, z: 900, rotationY: 0 },
     { id: makeId(), type: "sofa", texture: "fabric_gray", name: "Диван Soft Cloud", width: 2200, depth: 1000, height: 900, x: 1500, z: 3500, rotationY: -90 },
-    { id: makeId(), type: "cabinet", texture: "board_black", name: "Остров Chef", width: 1800, depth: 800, height: 900, x: 3000, z: 2200, rotationY: 0 },
+    { id: makeId(), type: "cabinet", section: "kitchen", variant: "k-island", texture: "walnut", countertopType: "travertine", drawers: 6, handles: 6, name: "Остров Chef", width: 1800, depth: 800, height: 900, x: 3000, z: 2200, rotationY: 0 },
   ];
   state.selected3dObjectId = state.objects3d[0]?.id || null;
   state.objects3d.forEach((item) => clampObjectPosition(item, state.roomConfig.width, state.roomConfig.length));
@@ -2028,6 +2036,7 @@ function createFurnitureMaterial(item, texturePreset) {
 
 function countertopTextureKey(countertopType) {
   const t = String(countertopType || "").toLowerCase();
+  if (t === "travertine") return t;
   if (t === "skif") return "countertop_skif";
   if (t === "kedr") return "countertop_kedr";
   if (t === "quartz") return "countertop_quartz";
@@ -2042,46 +2051,26 @@ function buildFurnitureMaterialSet(item, texturePreset) {
   const kitchen = isKitchenBase(item);
   const countertopKey = countertopTextureKey(item.countertopType || (kitchen ? "skif" : ""));
   const preset = texturePresets[countertopKey];
-  const worktop = preset && (item.section === "kitchen" || !customColor)
+  const worktop = preset
     ? createSurfaceMaterialForPanel(preset.material, countertopKey, preset.color,
         kitchen ? 1000 : item.width, kitchen ? 1000 : item.depth, "horizontal")
     : null;
-  if (customColor) {
-    const selected = new THREE.MeshStandardMaterial({ color: customColor, roughness: 0.7, metalness: 0.03 });
-    const caseFurniture = item.type === "wardrobe" || item.type === "cabinet";
-    const body = caseFurniture
-      ? new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.76, metalness: 0 })
-      : selected;
-    return {
-      body,
-      facade: selected.clone(),
-      edge: body.clone(),
-      back: new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.82, metalness: 0 }),
-      countertop: worktop || selected.clone(),
-      handles: new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.28, metalness: 0.94 }),
-      interior: body.clone(),
-    };
-  }
-
   const width = Math.max(Number(item.width) || 350, 350);
   const depth = Math.max(Number(item.depth) || 350, 350);
   const height = Math.max(Number(item.height) || 350, 350);
-  const selectedVertical = createSurfaceMaterialForPanel(texturePreset.material, item.texture || "default", texturePreset.color, width, height, "vertical");
-  const selectedHorizontal = createSurfaceMaterialForPanel(texturePreset.material, item.texture || "default", texturePreset.color, width, depth, "horizontal");
-  const caseFurniture = item.type === "wardrobe" || item.type === "cabinet";
-  const neutralVariant = item.texture === "board_white" ? "mdf_matte" : "board_white";
-  const neutralType = neutralVariant === "mdf_matte" ? "mdf" : "board";
-  const neutralColor = neutralVariant === "mdf_matte" ? 0xb8aea2 : 0xe8e8e4;
-  const neutralVertical = createSurfaceMaterialForPanel(neutralType, neutralVariant, neutralColor, width, height, "vertical");
-  const neutralHorizontal = createSurfaceMaterialForPanel(neutralType, neutralVariant, neutralColor, width, depth, "horizontal");
-  const body = caseFurniture ? neutralVertical : selectedVertical;
-  const facade = selectedVertical;
-  const interior = caseFurniture ? neutralHorizontal : selectedHorizontal;
-  const edge = caseFurniture ? neutralVertical.clone() : selectedVertical.clone();
-  const back = createSurfaceMaterialForPanel("board", "board_white", 0xffffff, width, height, "vertical");
-  const countertop = worktop || selectedHorizontal;
-  const handles = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.26, metalness: 0.96 });
-  return { body, facade, edge, back, countertop, handles, interior };
+  const panel = (side, orientation) => customColor
+    ? new THREE.MeshStandardMaterial({ color: customColor, roughness: 0.7, metalness: 0.03 })
+    : createSurfaceMaterialForPanel(texturePreset.material, item.texture || "default", texturePreset.color,
+        width, side, orientation);
+  // Separate materials share the texture bundle. Only fronts shade the door reveals.
+  const body = panel(height, "vertical");
+  const facade = panel(height, "vertical");
+  const interior = panel(depth, "horizontal");
+  const dark = new THREE.Color(customColor || texturePreset.color).getHSL({}).l < .2;
+  const handles = new THREE.MeshStandardMaterial({
+    color: dark ? 0xceb08a : 0x49443e, roughness: 0.34, metalness: 0.78,
+  });
+  return { body, facade, edge: body, back: body, countertop: worktop || interior, handles, interior };
 }
 
 function createFurnitureMaterialSet(item, texturePreset) {
@@ -2092,7 +2081,7 @@ function createFurnitureMaterialSet(item, texturePreset) {
   const cached = furnitureMaterialSetCache.get(key);
   if (cached) return cached;
   const materialSet = buildFurnitureMaterialSet(item, texturePreset);
-  if (item.section === "kitchen" || item.type === "cabinet" || item.type === "bath_vanity") {
+  if (item.section === "kitchen" || item.type.startsWith("wardrobe") || ["cabinet", "shelf", "bath_vanity"].includes(item.type)) {
     materialSet.facade.vertexColors = ["cabinet", "wardrobe", "bath_vanity"].includes(item.type);
     for (const material of [materialSet.facade, materialSet.body, materialSet.countertop, materialSet.interior]) {
       material.envMapIntensity = 0.48;
@@ -3403,7 +3392,8 @@ function addObject3DFromForm() {
   const defaults = furnitureAccessoryDefaults(type);
   const useCustomColor = document.getElementById("objUseCustomColor")?.checked;
   const customColor = useCustomColor ? normalizeColorHex(document.getElementById("objCustomColor")?.value) : "";
-  const countertopType = document.getElementById("objCountertopType")?.value || "";
+  const countertopType = document.getElementById("objCountertopRow")?.classList.contains("d-none")
+    ? "" : document.getElementById("objCountertopType")?.value || "";
   const millingAllowed = texture === "mdf_film_matte" || texture === "mdf_film_gloss";
   const milling = millingAllowed ? !!document.getElementById("objMilling")?.checked : false;
   const item = {
@@ -4306,6 +4296,7 @@ function render3DTransformCollisionStatus(item, snap = null) {
 
 function syncSelectedObjectControls() {
   const item = state.objects3d.find((candidate) => candidate.id === state.selected3dObjectId);
+  syncSceneFinish(item);
   const panel = document.getElementById("selectedObjectTransform");
   const title = document.getElementById("selectedObjectTitle");
   const inputs = {
@@ -7199,6 +7190,7 @@ function syncRoomInputs() {
     document.getElementById("roomFloorColor").disabled = !custom.checked;
     document.getElementById("roomWallColor").disabled = !custom.checked;
   }
+  refreshFinishPickers();
 }
 
 function updatePlannerProgress() {
@@ -7278,6 +7270,7 @@ function initPlannerShortcuts() {
     const workspace = document.querySelector(".planner-workspace");
     if (!isSceneImmersive() && (!workspace || workspace.getBoundingClientRect().bottom < 100 ||
         workspace.getBoundingClientRect().top > innerHeight)) return;
+    if (event.target.closest?.(".finish-options")) return;
     if (APP_MODE === "admin" || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName || "") || document.querySelector(".modal.show")) return;
     const modifier = event.ctrlKey || event.metaKey;
     if (modifier && event.key.toLowerCase() === "z") { event.preventDefault(); event.shiftKey ? plannerHistory.redo() : plannerHistory.undo(); return; }
@@ -7411,6 +7404,38 @@ function initLightbox() {
   });
 }
 
+function syncSceneFinish(item) {
+  const select = document.getElementById("sceneFinish");
+  if (!select) return;
+  const editable = item && !item.modelAssetKey && !item.type.startsWith("appliance_") && !item.type.startsWith("bathroom_");
+  select.parentElement.hidden = !editable;
+  if (!editable) return;
+  const signature = JSON.stringify([item.id, item.type, item.texture, item.customColor]);
+  if (select.dataset.item === signature) return;
+  select.dataset.item = signature;
+  select.dataset.color = item.customColor || "";
+  const choices = new Set([...allowedObjectMaterials(item.type), item.texture].filter(Boolean));
+  select.replaceChildren(...Array.from(choices, key => new Option(materialOptions[key] || key, key)));
+  if (item.customColor) select.add(new Option("Свой цвет", "custom"));
+  select.value = item.customColor ? "custom" : item.texture || select.options[0]?.value;
+  refreshFinishPickers();
+}
+
+function changeSceneFinish(event) {
+  const item = state.objects3d.find(candidate => candidate.id === state.selected3dObjectId);
+  const value = event.target.value;
+  if (!item || !texturePresets[value]) return;
+  const before = plannerSnapshot();
+  item.texture = value;
+  item.customColor = "";
+  if (!["mdf_film_matte", "mdf_film_gloss"].includes(value)) item.milling = false;
+  plannerHistory.record(before, plannerSnapshot(), "finish");
+  renderRoom3D();
+  renderRoomTopView();
+  renderObjects3dList();
+  renderBom();
+}
+
 function syncObjectEditorControls() {
   const typeEl = document.getElementById("objType");
   const textureEl = document.getElementById("objTexture");
@@ -7430,15 +7455,16 @@ function syncObjectEditorControls() {
   }
   const texture = textureEl?.value || "";
   const isAppliance = String(type).startsWith("appliance_");
-
   const millingAllowed = texture === "mdf_film_matte" || texture === "mdf_film_gloss";
   if (millingRow) millingRow.classList.toggle("d-none", !millingAllowed);
   if (!millingAllowed && millingEl) millingEl.checked = false;
 
-  const showCountertop = ["cabinet", "wardrobe", "table"].includes(type) && !isWallMounted({ type, variant: state.objectEditor.variant });
+  const showCountertop = ["cabinet", "table"].includes(type) && !isWallMounted({ type, variant: state.objectEditor.variant }) &&
+    !state.objectEditor.variant?.startsWith("k-tall-");
   if (countertopRow) countertopRow.classList.toggle("d-none", !showCountertop);
-  if (showCountertop && countertopEl && !countertopEl.value) countertopEl.value = "skif";
+  if (showCountertop && countertopEl && !countertopEl.value) countertopEl.value = state.objectEditor.section === "kitchen" ? "skif" : "matching";
 
+  refreshFinishPickers();
   const useCustomColorEl = document.getElementById("objUseCustomColor");
   const customColorEl = document.getElementById("objCustomColor");
   if (useCustomColorEl && customColorEl) {
@@ -7524,7 +7550,7 @@ function upgradeObjectPickerThumbnails(accordion) {
     const model = document.createElement("span");
     model.className = "object-picker-model";
     model.setAttribute("aria-hidden", "true");
-    model.innerHTML = "<canvas class=\"furniture-3d-thumbnail\" width=164 height=124></canvas>";
+    model.innerHTML = "<canvas class=\"furniture-3d-thumbnail\" width=360 height=252></canvas>";
     icon.replaceWith(model);
     const canvas = model.querySelector("canvas");
     canvas.dataset.furnitureType = item.type || "cabinet";
@@ -7609,7 +7635,7 @@ async function renderFurnitureThumbnail(canvas, item) {
     const size = bounds.getSize(new THREE.Vector3());
     const radius = Math.max(size.x, size.y, size.z, 100);
     // View L-shaped units from the inside so both fronts are visible.
-    const corner = item.section === "kitchen" && (cornerSide(item) === 1 || item.variant?.startsWith("k-wall-corner"));
+    const corner = item.type === "wardrobe_corner" || item.section === "kitchen" && (cornerSide(item) === 1 || item.variant?.startsWith("k-wall-corner"));
     camera.position.set(radius * (corner ? -1.7 : 1.7), radius * 1.25, radius * 1.9);
     camera.lookAt(center.x, center.y, center.z);
     renderer.render(scene, camera);
@@ -7627,44 +7653,6 @@ async function renderFurnitureThumbnail(canvas, item) {
   }
 }
 
-function initObjectPickerSearch(modalEl, accordion) {
-  const input = modalEl.querySelector("#objectPickerSearch");
-  const count = modalEl.querySelector("#objectPickerCount");
-  if (!input || input.dataset.bound === "true") return;
-  input.dataset.bound = "true";
-  const update = () => {
-    const query = normalizeSearch(input.value);
-    const buttons = [...accordion.querySelectorAll("[data-pick-object]")];
-    let visible = 0;
-    buttons.forEach((button) => {
-      const haystack = normalizeSearch(button.dataset.search || button.textContent);
-      const match = !query || haystack.includes(query);
-      button.hidden = !match;
-      if (match) visible += 1;
-    });
-    accordion.querySelectorAll(".accordion-item").forEach((section) => {
-      const hasMatch = [...section.querySelectorAll("[data-pick-object]")].some((button) => !button.hidden);
-      section.hidden = !hasMatch;
-      const collapse = section.querySelector(".accordion-collapse");
-      if (query && hasMatch && collapse) {
-        collapse.classList.add("show");
-        const toggle = section.querySelector(".accordion-button");
-        toggle?.classList.remove("collapsed");
-        toggle?.setAttribute("aria-expanded", "true");
-      }
-    });
-    if (count) count.textContent = query ? `Найдено: ${visible}` : `Всего моделей: ${buttons.length}`;
-  };
-  input.addEventListener("input", update);
-  modalEl.querySelector("[data-clear-object-search]")?.addEventListener("click", () => {
-    input.value = "";
-    update();
-    input.focus();
-  });
-  modalEl.addEventListener("shown.bs.modal", () => { if (!input.value) update(); }, { passive: true });
-  update();
-}
-
 function initObjectPicker() {
   const modalEl = document.getElementById("objectPickerModal");
   if (!modalEl) return;
@@ -7674,7 +7662,7 @@ function initObjectPicker() {
     accordion.appendChild(extraCategories.content.cloneNode(true));
   }
   renderHardFurnitureLibrary(accordion);
-  initObjectPickerSearch(modalEl, accordion);
+  initPickerGroups(modalEl, accordion);
   modalEl.addEventListener("click", (event) => {
     const btn = event.target.closest?.("[data-pick-object]");
     if (!btn) return;
@@ -7716,7 +7704,7 @@ function initObjectPicker() {
     // Rebuild the permitted finishes for a type before setting a library item's finish.
     syncObjectEditorControls();
     if (textureEl && texture && [...textureEl.options].some((option) => option.value === texture)) textureEl.value = texture;
-    if (countertopEl) countertopEl.value = countertop;
+    if (countertopEl) countertopEl.value = countertop || (section === "kitchen" ? "skif" : "matching");
 
     const millingEl = document.getElementById("objMilling");
     if (millingEl) millingEl.checked = false;
@@ -7871,6 +7859,13 @@ async function boot() {
   initLightbox();
   initObjectPicker();
   initRoomFinishControls();
+  if (APP_MODE === "user") {
+    refreshFinishPickers = initFinishPickers(texturePresets);
+    document.getElementById("sceneFinish").addEventListener("change", changeSceneFinish);
+    document.getElementById("planner").addEventListener("change", event => {
+      if (event.target.matches("select")) refreshFinishPickers();
+    });
+  }
 
   bindClick("btnOptimize", () => optimizeCutting());
   bindClick("btnAddPart", addPartFromInputs);
@@ -7952,7 +7947,6 @@ async function boot() {
     });
   }
   updateAccountButton();
-
   const useCustomColorEl = document.getElementById("objUseCustomColor");
   const customColorEl = document.getElementById("objCustomColor");
   const productPhotosInput = document.getElementById("editProductPhotos");

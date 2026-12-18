@@ -127,3 +127,13 @@ test("a fast group drag stops the entire row when the leading unit meets an obst
   assert.equal(moved[1].x + end.width / 2, obstacle.x - obstacle.width / 2);
   assert.equal(assemblies(moved).get(end.id).length, 2);
 });
+
+test("a matching worktop ends where cabinet finishes change", () => {
+  const left = moduleAt("k-base-hinged", { id: "a", countertopType: "matching", texture: "ash" });
+  const right = { ...left, id: "b", x: left.x + left.width };
+  assert.equal(kitchenRuns([left, right]).get(left.id).length, 2);
+  right.texture = "walnut";
+  assert.equal(kitchenRuns([left, right]).get(left.id).length, 1);
+  left.countertopType = right.countertopType = "travertine";
+  assert.equal(kitchenRuns([left, right]).get(left.id).length, 2);
+});

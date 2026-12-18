@@ -17,6 +17,9 @@ export function buildCatalogModel(item, w, h, d, materials) {
   else {
     if (item.section === "bathroom") group = bathroomModel(item, materials);
     if (item.section === "kitchen") group = kitchenUnit(item, materials);
+    // The first demo stored Chef as an unclassified freestanding cabinet.
+    if (!item.variant && item.type === "cabinet" && item.name === "Остров Chef")
+      group = kitchenUnit({ ...item, variant: "k-island", drawers: 6 }, materials);
     if (!group && !item.embeddedAppliance) group = storageModel(item, materials);
   }
   if (!group) return window.Texture3D.buildFurnitureGroup(item, w, h, d, materials);

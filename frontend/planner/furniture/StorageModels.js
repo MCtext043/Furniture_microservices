@@ -49,20 +49,25 @@ function wardrobe(g, item, m) {
   const { width: w, height: h, depth: d, variant: v, type } = item;
   const sliding = type === "wardrobe_sliding",
     mirrored = v === "w-mirror-double" || v === "w-sliding-mirror";
-  const count = item.doorCount || { "w-single": 1, "w-triple": 3, "w-narrow": 1 }[v] || (v ? 2 : 3);
-  const dark = finish(0x393631),
+  const count = sliding ? (v === "w-sliding-three" ? 3 : 2)
+    : item.doorCount || ({ "w-single": 1, "w-triple": 3, "w-four-door": 4, "w-narrow": 1 })[v]
+      || Math.max(1, Math.min(6, Math.ceil(w / 650)));
+  const dark = finish(0x201c18),
     trim = finish(sliding ? 0xb7aa99 : 0x9f907c, 0.34, 0.48);
   const kick = 84,
     front = d / 2;
   plinth(g, m.body, w, kick, d);
-  box(g, m.body, w, h - kick, d - 64, 0, (kick + h) / 2, -32, 2);
-  box(g, dark, w - 3, h - kick - 4, sliding ? 9 : 38, 0, (h + kick) / 2, front - (sliding ? 59 : 45));
+  const recess = sliding ? 64 : 25;
+  carcass(g, m.body, w, h - kick, d - recess, 0, (kick + h) / 2, -recess / 2, m.back);
+  box(g, dark, w - 4, h - kick - 4, 4, 0, (h + kick) / 2, front - recess + 2);
+  box(g, dark, w - 22, 7, d - 30, 0, kick - 3, -9);
   if (sliding) {
     for (const y of [kick + 14, h - 14]) box(g, trim, w, 28, 63, 0, y, front - 31, 2);
-    for (let i = 0; i < 2; i++) {
-      const x = (i - 0.5) * (w / 2 - 18),
-        z = front - 13 - i * 26;
-      const span = w / 2 + 14,
+    for (let i = 0; i < count; i++) {
+      const step = (w - 36) / count;
+      const x = (i + 0.5 - count / 2) * step,
+        z = front - 13 - (i % 2) * 26;
+      const span = step + 32,
         height = h - kick - 60,
         center = (kick + h) / 2;
       frame(g, trim, span, height, x, center, z, 24, 24);
@@ -80,9 +85,16 @@ function wardrobe(g, item, m) {
       handle(g, m.handles, side * 24, h * 0.47, front, 300, true);
     }
   } else {
-    for (let i = 1; i < count; i++)
-      box(g, dark, 5, h - kick - 4, 24, w * (i / count - 0.5), (kick + h) / 2, front - 13);
-    doors(g, m.facade, w, kick, h, front, count, { hardware: m.handles, gripY: h * 0.47, milling: item.milling });
+    const upper = v === "w-mezzanine" ? h - 450 : h;
+    const rows = v === "w-drawer-wardrobe" ? 3 : !v && item.name === "Шкаф Verona" ? 2 : 0;
+    const lower = kick + rows * Math.min(225, h * 0.105);
+    if (rows) drawers(g, m.facade, m.handles, w, kick, lower, front, rows, 0, item.milling);
+    if (upper < h) doors(g, m.facade, w, upper, h, front, count, {
+      hardware: m.handles, grip: "top", gripY: upper + 65, milling: item.milling,
+    });
+    doors(g, m.facade, w, lower, upper, front, count, {
+      hardware: m.handles, gripY: Math.max(lower + 310, h * 0.47), gripLength: 520, milling: item.milling,
+    });
   }
 }
 
@@ -169,7 +181,7 @@ function cabinet(g, item, m) {
   const count = item.drawers || 0;
   const hardware = m.handles;
   if (!count) {
-    const n = Math.min(4, item.doorCount || (item.handles === 2 ? 2 : 1));
+    const n = Math.min(4, item.doorCount || Math.max(item.handles === 2 ? 2 : 1, Math.ceil(w / 650)));
     doors(g, m.facade, w, low, top, z, n, {
       hardware, milling, gripY: wallMounted ? Math.min(h / 2, 120) : top - Math.min(135, (top - low) / 2),
       gripLength: 160,
@@ -208,13 +220,52 @@ export function storageModel(item, m) {
     z = d / 2;
   if (["l-display", "k-wall-glass", "k-wall-glass-double"].includes(v)) return displayCabinet(item, m);
   if (v === "l-tv" || v === "l-media-wall") media(g, item, m);
-  else if (v === "w-open-double" || v === "w-corner-open") openWardrobe(g, item, m);
+  else if (v === "w-open-double" || v === "w-corner-open" || v === "w-open") openWardrobe(g, item, m);
+  else if (type === "wardrobe_corner") {
+    // The two runs meet at the back. The doors face the inside of the L.
+    const arm = Math.min(580, w * 0.48, d * 0.48);
+    const wing = new THREE.Group();
+    wing.rotation.y = -Math.PI / 2;
+    wing.position.set((w - arm) / 2, 0, arm / 2);
+    g.add(wing);
+    for (const [part, length, depth, x, offset] of [
+      [g, w, arm, 0, (arm - d) / 2],
+      [wing, d - arm, arm, 0, 0],
+    ]) {
+      plinth(part, m.body, length, 80, depth, x, offset);
+      carcass(part, m.body, length, h - 80, depth - 22, x, (80 + h) / 2, offset - 11, m.back);
+      const span = part === g ? w - arm : length;
+      const center = part === g ? -arm / 2 : 0;
+      const front = offset + depth / 2;
+      box(part, finish(0x251f1b), span - 4, h - 84, 3, center, (h + 80) / 2, front - 20);
+      doors(part, m.facade, span, 80, h, front, Math.ceil(span / 680), {
+        center, grip: part === g ? "left" : "side", gripLength: 490, hardware: m.handles, milling: item.milling,
+      });
+    }
+  }
   else if (
-    (section === "wardrobe" && !v && type === "wardrobe") ||
-    ["w-single", "w-double", "w-triple", "w-narrow", "w-sliding", "w-sliding-mirror", "w-mirror-double"].includes(v)
+    (!v && ["wardrobe", "wardrobe_sliding"].includes(type)) ||
+    ["o-closed", "w-four-door", "w-sliding-three", "w-mezzanine", "w-drawer-wardrobe", "w-linen", "w-single", "w-double", "w-triple", "w-narrow", "w-sliding", "w-sliding-mirror", "w-mirror-double"].includes(v)
   )
     wardrobe(g, item, m);
-  else if (v === "l-asymmetric" || (!v && section === "wardrobe" && type === "shelf")) {
+  else if (v === "l-bookcase" || v === "o-bookcase" || (!v && type === "shelf" && ["office", "living"].includes(section))) {
+    const base = 62;
+    plinth(g, m.body, w, base, d);
+    carcass(g, m.body, w, h - base, d, 0, (h + base) / 2, 0, m.back);
+    const rows = Math.max(2, Math.round((h - base) / 350));
+    const columns = Math.max(1, Math.ceil(w / 860));
+    const span = (w - 18) / columns;
+    for (let i = 1; i < columns; i++)
+      box(g, m.body, 18, h - base - 36, d - 12, span * (i - columns / 2), (h + base) / 2, 1, 2);
+    for (let i = 0; i < columns; i++) {
+      const x = span * (i + 0.5 - columns / 2);
+      for (let n = 1; n < rows; n++) {
+        const y = base + 18 + (h - base - 36) * n / rows;
+        box(g, m.interior, span - 18, 19, d - 18, x, y, -2, 2);
+        box(g, m.body, span - 19, 19, 5, x, y, d / 2 - 8, 1);
+      }
+    }
+  } else if (v === "l-asymmetric" || (!v && section === "wardrobe" && type === "shelf")) {
     const shoe = !v,
       rows = shoe ? 4 : 5;
     carcass(g, m.body, w, h, d, 0, h / 2, 0, shoe ? m.back : null);

@@ -68,8 +68,8 @@ const KITCHEN_VARIATIONS = [
     ["corner-drawer", "Угловая тумба с выдвижными ящиками", "cabinet", [900, 900, 850], { drawers: 3, handles: 3 }],
     ["open-shelves", "Нижняя секция с открытыми полками", "shelf", [600, 560, 850]],
     ["wine-rack", "Открытый винный модуль", "shelf", [300, 560, 850]],
-    ["island-1200", "Компактный кухонный остров длиной 1200 мм", "cabinet", [1200, 800, 900], { drawers: 2, handles: 2, countertop: "quartz" }],
-    ["island-2000", "Большой кухонный остров длиной 2000 мм", "cabinet", [2000, 1000, 900], { drawers: 4, handles: 4, countertop: "quartz" }],
+    ["island-1200", "Компактный кухонный остров длиной 1200 мм", "cabinet", [1200, 800, 900], { texture: "ash", drawers: 2, handles: 2, countertop: "quartz" }],
+    ["island-2000", "Большой кухонный остров длиной 2000 мм", "cabinet", [2000, 1000, 900], { texture: "walnut", drawers: 4, handles: 4, countertop: "quartz" }],
     ["island-seating", "Остров с посадочным местом", "cabinet", [1800, 950, 900], { drawers: 3, handles: 3, countertop: "quartz" }],
   ]),
 ];
@@ -119,8 +119,8 @@ export const HARD_FURNITURE_LIBRARY = Object.freeze([
   make("k-tall-pantry", "kitchen", "wardrobe", "Пенал с полками", [600, 560, 2200], { texture: "mdf_film_matte" }),
   make("k-tall-oven", "kitchen", "wardrobe", "Пенал для встраиваемой духовки", [600, 560, 2200], { texture: "mdf_film_matte" }),
   make("k-tall-fridge", "kitchen", "wardrobe", "Пенал для встроенного холодильника", [600, 650, 2200], { texture: "mdf_film_matte" }),
-  make("k-island", "kitchen", "cabinet", "Остров с рабочей зоной", [1600, 900, 900], { texture: "mdf_film_matte", countertop: "quartz", drawers: 4, handles: 4 }),
-  make("k-peninsula", "kitchen", "cabinet", "Полуостров с барной зоной", [1400, 700, 900], { texture: "mdf_film_matte", countertop: "skif", drawers: 2, handles: 2 }),
+  make("k-island", "kitchen", "cabinet", "Остров с рабочей зоной", [1600, 900, 900], { texture: "walnut", countertop: "travertine", drawers: 4, handles: 4 }),
+  make("k-peninsula", "kitchen", "cabinet", "Полуостров с барной зоной", [1400, 700, 900], { texture: "wood_oak", countertop: "skif", drawers: 2, handles: 2 }),
   ...KITCHEN_VARIATIONS,
 
   // Гостиная.

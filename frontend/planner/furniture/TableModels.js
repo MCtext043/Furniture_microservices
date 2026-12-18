@@ -5,10 +5,10 @@ export function tableModel(item, m) {
   const { width: w, depth: d, height: h, variant: v } = item;
   const g = new THREE.Group(),
     steel = finish(0x303132, 0.38, 0.55);
-  const wood = m.facade,
+  const wood = m.facade, worktop = m.countertop,
     z = d / 2;
   if (v === "l-coffee") {
-    box(g, wood, w, 38, d, 0, h - 19, 0, 18);
+    box(g, worktop, w, 38, d, 0, h - 19, 0, 18);
     box(g, wood, w - 122, 21, d - 122, 0, h * 0.29, 0, 10);
     for (const i of [-1, 1])
       for (const j of [-1, 1]) {
@@ -18,7 +18,7 @@ export function tableModel(item, m) {
     const vanity = v === "b-vanity",
       top = h,
       height = top * 0.23;
-    box(g, wood, w, 24, d, 0, top - 12, 0, 6);
+    box(g, worktop, w, 24, d, 0, top - 12, 0, 6);
     box(g, steel, w - 32, height, d - 40, 0, top - 24 - height / 2, -8, 3);
     for (const side of [-1, 1]) {
       drawers(g, wood, steel, w / 2 - 16, top - 24 - height, top - 24, z, 1, (side * (w - 32)) / 4);
@@ -52,7 +52,7 @@ export function tableModel(item, m) {
     const { position, uv } = geo.attributes;
     for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / w + 0.5, position.getY(i) / d + 0.5);
     geo.rotateX(-Math.PI / 2);
-    const top = new THREE.Mesh(window.Texture3D.prepareGeometry(geo), wood);
+    const top = new THREE.Mesh(window.Texture3D.prepareGeometry(geo), worktop);
     top.position.y = h - 32;
     g.add(top);
     for (const [x, p] of [
@@ -66,7 +66,7 @@ export function tableModel(item, m) {
     box(g, wood, w - 146, h * 0.417, 20, 0, h * 0.68, -z + 57, 3);
   } else if (v === "o-desk-storage") {
     const base = w * 0.29;
-    box(g, wood, w, 32, d, 0, h - 16, 0, 5);
+    box(g, worktop, w, 32, d, 0, h - 16, 0, 5);
     const x = (w - base) / 2 - 36;
     plinth(g, steel, base, 58, d - 54, x);
     box(g, steel, base, h - 90, d - 70, x, (h + 26) / 2, -12, 4);

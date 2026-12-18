@@ -14,6 +14,11 @@
   const DEV_MODE = typeof window !== "undefined" && /localhost|127\.0\.0\.1/i.test(window.location.hostname);
 
   const FILE_TEXTURE_LIBRARY = {
+    walnut: { material: "wood", dir: "studio", files: { map: "walnut.webp" }, realWidthMm: 1250, realHeightMm: 1250, normalScale: .16 },
+    ash: { material: "wood", dir: "studio", files: { map: "ash.webp" }, realWidthMm: 1200, realHeightMm: 1200, normalScale: .13 },
+    parquet: { material: "wood", dir: "studio", files: { map: "parquet.webp" }, realWidthMm: 2900, realHeightMm: 2900, normalScale: .19 },
+    sage: { material: "wall", dir: "studio", files: { map: "sage.webp" }, realWidthMm: 2600, realHeightMm: 2600, roughness: .88, normalScale: .14 },
+    travertine: { material: "stone", dir: "studio", files: { map: "travertine.webp" }, realWidthMm: 1800, realHeightMm: 1800, roughness: .52, normalScale: .12 },
     wood_dark_oak: { material: "wood", dir: "wood/dark-oak", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 18 },
     wood_oak: { material: "wood", dir: "wood/light-oak", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 18 },
     board_black: { material: "board", dir: "board/black-board", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 18 },
@@ -548,6 +553,11 @@
         }
       }
       applyBundleToMaterial(material, enriched, transform, type);
+      if (FILE_TEXTURE_LIBRARY[variant]?.dir === "studio") {
+        for (const tile of [material.map, material.normalMap, material.roughnessMap]) {
+          if (tile) tile.wrapS = tile.wrapT = THREE.MirroredRepeatWrapping;
+        }
+      }
       window.__requestRoom3DRender?.();
     });
     materialLoads.set(material, ready.catch(() => warnMissingBundle(type, variant)));

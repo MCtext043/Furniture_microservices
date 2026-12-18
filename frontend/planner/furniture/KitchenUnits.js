@@ -1,4 +1,4 @@
-import { box, carcass, doors, drawers, finish, handle, plinth } from "./ModelParts.js";
+import { box, carcass, doors, drawers, finish, handle, mesh, plinth } from "./ModelParts.js";
 import { applianceModel, cookingFront } from "./ApplianceModels.js";
 
 function wallCabinet(g, item, m) {
@@ -105,6 +105,27 @@ function upperCorner(g, item, m) {
   g.add(returnFace);
 }
 
+// One corrugated panel per end, regardless of the number of flutes.
+function flutedEnd(g, material, side, x, y, z, width, height) {
+  const segments = Math.max(2, Math.round(width / 46)) * 8;
+  const panel = new THREE.PlaneGeometry(width, height, segments, 1);
+  const { position, uv } = panel.attributes;
+  const size = material.userData.panelSize;
+  const colors = [];
+  for (let i = 0; i < position.count; i++) {
+    const u = position.getX(i);
+    const ridge = 0.5 - 0.5 * Math.cos((i % (segments + 1)) * Math.PI / 4);
+    position.setZ(i, 1 + 11 * ridge);
+    // Ambient occlusion at the bottom of each groove.
+    const shade = 0.38 + 0.62 * Math.sqrt(ridge);
+    colors.push(shade, shade, shade);
+    if (size) uv.setXY(i, 0.5 + (side * u - z) / size.width, (y + position.getY(i)) / size.height);
+  }
+  panel.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  panel.computeVertexNormals();
+  mesh(g, material, panel, x, y, z).rotation.y = side * Math.PI / 2;
+}
+
 function island(g, item, m) {
   const { width: w, height: h, depth: d, variant: v } = item;
   const peninsula = v === "k-peninsula",
@@ -117,21 +138,39 @@ function island(g, item, m) {
     z = overhang / 2 - 16;
   const thickness = item.countertopType === "compact" ? 12 : 38;
   const top = h - thickness,
-    dark = finish(0x53463d);
+    dark = finish(0x211c19);
   box(g, m.countertop, w, thickness, d, 0, h - thickness / 2, 0, 4);
-  plinth(g, finish(0xada59a, 0.72), bw, 88, bd, x, z);
+  plinth(g, dark, bw - 44, 88, bd, x, z);
+  box(g, dark, bw + 6, 12, bd + 8, x, top - 6, z, 2);
+  if (!seating || peninsula) {
+    for (const side of [-1, 1]) {
+      const end = x + side * bw / 2;
+      flutedEnd(g, m.facade, side, end, (top + 76) / 2, z - 10.5, bd - 45, top - 104);
+      for (const edge of [-1, 1]) {
+        box(g, m.body, 12, top - 100, 14, end + side * 4, (top + 76) / 2, z - 10.5 + edge * (bd - 33) / 2, 2);
+      }
+    }
+  }
   box(g, m.body, bw, top - 88, bd - 21, x, (top + 88) / 2, z - 10.5, 2);
   const face = z + bd / 2;
   box(g, dark, bw - 6, top - 92, 3, x, (top + 88) / 2, face - 20);
   if (peninsula) {
-    drawers(g, m.facade, m.handles, bw, 88, top, face, 2, x, item.milling);
+    drawers(g, m.facade, m.handles, bw, 88, top - 12, face, 2, x, item.milling);
     box(g, m.countertop, 36, top, d - 5, w / 2 - 21, top / 2, 0, 3);
   } else {
-    const bays = seating ? 3 : (v === "k-special-island-1200" || item.drawers === 3 ? 1 : 2);
+    const bays = seating ? 3 : v === "k-special-island-1200" || item.drawers === 3 ? 1 : 2;
     const rows = seating ? 3 : Math.max(1, Math.round((item.drawers || 4) / bays));
     for (let i = 0; i < bays; i++) {
       const cx = ((i + 0.5 - bays / 2) * bw) / bays;
-      drawers(g, m.facade, m.handles, bw / bays, 88, top, face, rows, cx, item.milling);
+      const sideDoors = bays === 1 && bw > 1300;
+      const span = sideDoors ? bw * 0.44 : bw / bays;
+      drawers(g, m.facade, m.handles, span, 88, top - 12, face, rows, cx, item.milling);
+      if (sideDoors) {
+        for (const sign of [-1, 1]) doors(g, m.facade, (bw - span) / 2, 88, top - 12, face, 1, {
+          center: sign * (bw + span) / 4, hardware: m.handles, grip: sign < 0 ? "side" : "left",
+          milling: item.milling, gripY: top - 190,
+        });
+      }
     }
     if (seating) {
       for (const s of [-1, 1]) box(g, m.body, 28, top, d - 6, s * (w / 2 - 15), top / 2, 0, 3);
@@ -139,7 +178,7 @@ function island(g, item, m) {
       const rear = new THREE.Group();
       rear.rotation.y = Math.PI;
       g.add(rear);
-      doors(rear, m.facade, bw, 88, top, bd / 2 - z + 19, bays * 2, { hardware: m.handles, gripY: top - 160, milling: item.milling });
+      doors(rear, m.facade, bw, 88, top - 12, bd / 2 - z + 19, Math.ceil(bw / 550), { hardware: m.handles, gripY: top - 160, milling: item.milling });
     }
   }
 }

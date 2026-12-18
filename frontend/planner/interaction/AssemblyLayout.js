@@ -70,7 +70,11 @@ function compatible(a, b) {
     return ["base", "tall"].includes(kind) && ["base", "tall"].includes(other);
   }
   if (kind !== other || kind === "pedestal" || a.height !== b.height) return false;
-  if (kind === "base") return (a.countertopType || "skif") === (b.countertopType || "skif");
+  if (kind === "base") {
+    if ((a.countertopType || "skif") !== (b.countertopType || "skif")) return false;
+    return a.countertopType !== "matching" ||
+      (a.customColor || a.texture) === (b.customColor || b.texture);
+  }
   if (kind === "sofa") return a.depth === b.depth;
   return true;
 }

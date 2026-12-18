@@ -122,25 +122,6 @@
 .surface-fields h3 { margin-bottom: 14px !important; }
 .surface-fields .form-field { display: grid; align-items: center; grid-template-columns: 60px minmax(0,1fr); margin: 0 0 10px; position: relative; }
 .surface-fields .form-field label { margin: 0; }
-.surface-fields .form-field .form-select { padding-left: 46px; text-overflow: ellipsis; font-size: .82rem; }
-.surface-fields .form-field::before {
-  content: "";
-  position: absolute;
-  left: 69px;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  border: 1px solid #392e2115;
-  background: var(--sample, #ece8e2) center/cover;
-  pointer-events: none;
-}
-.surface-fields .form-field:has([value="wood_oak"]:checked) { --sample: url("/frontend-assets/textures/wood/light-oak/basecolor.png"); }
-.surface-fields .form-field:has([value="wood_dark_oak"]:checked) { --sample: url("/frontend-assets/textures/wood/dark-oak/basecolor.png"); }
-.surface-fields .form-field:has([value="laminate_grey"]:checked) { --sample: url("/frontend-assets/textures/laminate/gray-laminate/basecolor-v2.png"); }
-.surface-fields .form-field:has([value="countertop"]:checked) { --sample: url("/frontend-assets/textures/stone/countertop-sand/basecolor-v2.png"); }
-.surface-fields .form-field:has([value="board_white"]:checked) { --sample: #fff; }
-.surface-fields .form-field:has([value="board_black"]:checked) { --sample: #2b2926; }
-.surface-fields .form-field:has([value="mdf_matte"]:checked) { --sample: #b6aea5; }
 .storefront .custom-color-row { padding: 0; margin: 14px 0; border: none; background: none; }
 .storefront .custom-color-row .form-control-color { padding: 3px; width: 34px; min-height: 32px; height: 32px; }
 .storefront .planner-controls .form-check-label { font-size: .8rem; }
@@ -302,9 +283,6 @@
 #objectPickerModal .modal-header { border: none; padding-bottom: 0; }
 #objectPickerModal .modal-header .eyebrow { display: none; }
 #objectPickerModal .modal-body { padding-top: 0; }
-#objectPickerModal .object-library-search { position: sticky; top: 0; z-index: 4; background: var(--color-surface); padding-block: 14px; }
-#objectPickerModal .accordion-button { background: var(--color-bg); color: var(--color-text); box-shadow: none; font-weight: 700; }
-#objectPickerModal .accordion-item { background: var(--color-surface); border: 1px solid var(--color-border); margin-bottom: 10px; border-radius: 12px; overflow: hidden; }
 #objectPickerModal .list-group { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(204px, 100%),1fr)); gap: 10px; max-height: none; }
 #objectPickerModal .object-picker-item {
   display: flex;
@@ -324,10 +302,11 @@
 #objectPickerModal .modal-footer { padding-block: 8px; }
 [data-theme="dark"] #objectPickerModal .btn-close { filter: invert(1); }
 @media (max-width: 575px) {
-  #objectPickerModal .accordion-body { padding: 10px; }
   #objectPickerModal .modal-body { padding-inline: 12px; }
-  #objectPickerModal .object-library-search { gap: 0; padding-block: 6px; }
-  #objectPickerModal .object-library-search .form-control { font-size: 16px; }
   .storefront .planner-section .control-section input.form-control { font-size: 16px; }
   .storefront .studio-tools .line-icon { width: 18px; height: 18px; }
 }
+
+/* A confirmation can briefly cover the camera controls on short screens. */
+.storefront .toast-container .toast { pointer-events: none; }
+.storefront .toast-container .btn-close { pointer-events: auto; }
