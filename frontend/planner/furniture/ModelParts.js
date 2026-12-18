@@ -149,3 +149,28 @@ export function carcass(g, mat, w, h, d, x, y, z, back = mat) {
   }
   if (back) box(g, back, w - 36, h - 36, 6, x, y, z - d / 2 + 3);
 }
+
+export function cushion(g, mat, seam, w, h, d, x, y, z, tilt = 0) {
+  const part = new THREE.Group();
+  part.position.set(x, y, z);
+  part.rotation.x = tilt;
+  g.add(part);
+  const r = Math.min(66, h * 0.4, w * 0.18, d * 0.18);
+  box(part, mat, w, h, d, 0, 0, 0, r, h * 0.11);
+  const points = [];
+  for (const [a, b] of [
+    [1, 1],
+    [-1, 1],
+    [-1, -1],
+    [1, -1],
+  ]) {
+    const u = a * (w / 2 - r),
+      v = b * (d / 2 - r);
+    const start = Math.atan2(b, a) - Math.PI / 4;
+    for (let i = 0; i <= 4; i++) {
+      const t = start + (i * Math.PI) / 8;
+      points.push([u + r * Math.cos(t), h * 0.08, v + r * Math.sin(t)]);
+    }
+  }
+  pipe(part, seam, 2.8, points, true);
+}

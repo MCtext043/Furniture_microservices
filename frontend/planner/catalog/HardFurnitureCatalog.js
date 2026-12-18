@@ -124,6 +124,9 @@ export const HARD_FURNITURE_LIBRARY = Object.freeze([
   ...KITCHEN_VARIATIONS,
 
   // Гостиная.
+  // Standalone pieces have no modular arm joints.
+  make("l-luna", "living", "sofa", "Радиусный диван «Луна»", [2400, 1120, 800], { texture: "boucle" }),
+  make("l-chester", "living", "sofa", "Диван «Честер» с каретной стяжкой", [2240, 940, 850], { texture: "leather" }),
   make("l-sofa-module", "living", "sofa", "Модуль дивана одноместный", [900, 900, 850], { texture: "fabric_gray" }),
   make("l-sofa-double", "living", "sofa", "Модуль дивана двухместный", [1600, 900, 850], { texture: "fabric_gray" }),
   make("l-sofa-corner-right", "living", "sofa", "Модуль дивана угловой правый", [900, 900, 850], { texture: "fabric_gray" }),
@@ -160,6 +163,8 @@ export const HARD_FURNITURE_LIBRARY = Object.freeze([
   make("ba-hamper", "bathroom", "cabinet", "Тумба с корзиной для белья", [500, 450, 900], { texture: "mdf_film_matte", drawers: 0, handles: 1 }),
 
   // Спальня.
+  make("b-kyoto", "bedroom", "bed", "Кровать-платформа «Киото»", [2080, 2240, 890], { texture: "walnut" }),
+  make("b-aurora", "bedroom", "bed", "Кровать «Аврора» с фигурным изголовьем", [1860, 2170, 1350], { texture: "fabric_petrol" }),
   make("b-night", "bedroom", "cabinet", "Прикроватная тумба", [500, 420, 500], { drawers: 2, handles: 2 }),
   make("b-dresser", "bedroom", "cabinet", "Комод для спальни", [1200, 480, 900], { drawers: 4, handles: 4 }),
   make("b-highboy", "bedroom", "cabinet", "Высокий узкий комод", [700, 480, 1250], { drawers: 5, handles: 5 }),

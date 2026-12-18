@@ -1,29 +1,6 @@
-import { box, finish, pipe, post, rod } from "./ModelParts.js";
-
-function cushion(g, mat, seam, w, h, d, x, y, z, tilt = 0) {
-  const part = new THREE.Group();
-  part.position.set(x, y, z);
-  part.rotation.x = tilt;
-  g.add(part);
-  const r = Math.min(66, h * 0.4, w * 0.18, d * 0.18);
-  box(part, mat, w, h, d, 0, 0, 0, r, h * 0.11);
-  const points = [];
-  for (const [a, b] of [
-    [1, 1],
-    [-1, 1],
-    [-1, -1],
-    [1, -1],
-  ]) {
-    const u = a * (w / 2 - r),
-      v = b * (d / 2 - r);
-    const start = Math.atan2(b, a) - Math.PI / 4;
-    for (let i = 0; i <= 4; i++) {
-      const t = start + (i * Math.PI) / 8;
-      points.push([u + r * Math.cos(t), h * 0.08, v + r * Math.sin(t)]);
-    }
-  }
-  pipe(part, seam, 2.8, points, true);
-}
+import { box, cushion, finish, pipe, post, rod } from "./ModelParts.js";
+import { luna, chester } from "./LoungeSofas.js";
+import { aurora, kyoto } from "./BedFrames.js";
 
 function feet(g, w, d, h, inset) {
   const oak = finish(0x51392c);
@@ -34,6 +11,8 @@ function feet(g, w, d, h, inset) {
 }
 
 export function sofa(item, m) {
+  if (item.variant === "l-luna") return luna(item, m);
+  if (item.variant === "l-chester") return chester(item, m);
   const { width: w, height: h, depth: d, sofaArms: arms } = item;
   const g = new THREE.Group(),
     cloth = m.facade,
@@ -75,6 +54,8 @@ export function sofa(item, m) {
 }
 
 export function bed(item, m) {
+  if (item.variant === "b-kyoto") return kyoto(item, m);
+  if (item.variant === "b-aurora") return aurora(item, m);
   const { width: w, height: h, depth: d } = item;
   const g = new THREE.Group(),
     seam = finish(0xa19788);

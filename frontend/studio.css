@@ -135,7 +135,7 @@
 .storefront .object-list [data-select-object] { cursor: pointer; min-height: 54px; background: var(--color-bg); border: 1px solid var(--studio-trim) !important; border-radius: 10px !important; color: var(--color-text); font-size: .83rem; font-weight: 600; overflow-wrap: anywhere; }
 .storefront .object-list [data-select-object].border-primary { background: color-mix(in srgb,var(--accent) 14%,var(--color-surface)) !important; border-color: var(--color-primary) !important; }
 .object-list [data-select-object] span span { display: block; font-size: .71rem; font-weight: 500; }
-.storefront .object-list .btn { min-height: 32px; font-size: .7rem; }
+.storefront .object-list .btn { flex: none; white-space: nowrap; min-height: 32px; font-size: .7rem; }
 .storefront .object-transform-panel { padding: 0; background: transparent; border: none; }
 .storefront .object-transform-panel.is-empty { display: none; }
 .storefront .object-transform-heading { display: block; }

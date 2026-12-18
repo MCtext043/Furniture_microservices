@@ -137,3 +137,25 @@ test("a matching worktop ends where cabinet finishes change", () => {
   left.countertopType = right.countertopType = "travertine";
   assert.equal(kitchenRuns([left, right]).get(left.id).length, 2);
 });
+
+test("freestanding lounge sofas keep both arms near modular sections", () => {
+  for (const id of ["l-luna", "l-chester"]) {
+    const sofa = moduleAt(id);
+    assert.equal(moduleKind(sofa), null);
+    assert.equal(sofaArms(sofa, [sofa, moduleAt("l-sofa-double")]), null);
+  }
+});
+
+test("sofa and bed designs keep their geometry IDs and selected finishes on reload", () => {
+  const objects = [
+    moduleAt("l-luna", { texture: "leather_espresso" }),
+    moduleAt("l-chester", { texture: "boucle" }),
+    moduleAt("b-kyoto", { texture: "mdf_clay" }),
+    moduleAt("b-aurora", { texture: "fabric_petrol" }),
+  ];
+  const payload = JSON.parse(JSON.stringify(serializeScene({ roomConfig: room, objects })));
+  const loaded = migrateScene(payload).placements.map(toLegacyObject);
+  const design = ({ type, section, variant, texture, width, depth, height }) =>
+    [type, section, variant, texture, width, depth, height];
+  assert.deepEqual(loaded.map(design), objects.map(design));
+});

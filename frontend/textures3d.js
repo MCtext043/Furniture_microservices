@@ -23,6 +23,12 @@
     wood_oak: { material: "wood", dir: "wood/light-oak", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 18 },
     board_black: { material: "board", dir: "board/black-board", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 18 },
     board_white: { material: "board", dir: "board/white-board", files: { map: "basecolor-v2.png" }, realWidthMm: 700, realHeightMm: 700, roughness: 0.7, normalScale: 0.16, thicknessMm: 18 },
+    leather: { material: "fabric", dir: "studio", files: { map: "leather.webp" }, realWidthMm: 480, realHeightMm: 480, roughness: .48, clearcoat: .18, normalScale: .32 },
+    leather_espresso: { material: "fabric", dir: "studio", files: { map: "leather.webp" }, realWidthMm: 480, realHeightMm: 480, roughness: .42, clearcoat: .22, normalScale: .32 },
+    boucle: { material: "fabric", dir: "studio", files: { map: "boucle.webp" }, realWidthMm: 550, realHeightMm: 550, roughness: .97, normalScale: .55 },
+    fabric_petrol: { material: "fabric", dir: "fabric/gray-weave", files: { map: "basecolor.png" }, realWidthMm: 840, realHeightMm: 840, roughness: .91, normalScale: .33 },
+    mdf_olive: { material: "mdf", dir: "mdf/matte-soft", files: { map: "basecolor-v2.png" }, realWidthMm: 900, realHeightMm: 900, roughness: .83, normalScale: .13 },
+    mdf_clay: { material: "mdf", dir: "mdf/matte-soft", files: { map: "basecolor-v2.png" }, realWidthMm: 900, realHeightMm: 900, roughness: .52, clearcoat: .16, normalScale: .10 },
     fabric_gray: { material: "fabric", dir: "fabric/gray-weave", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 30 },
     metal_graphite: { material: "metal", dir: "metal/graphite-brush", files: { map: "basecolor.png" }, realWidthMm: 1250, realHeightMm: 1250, thicknessMm: 2 },
     mdf_matte: { material: "mdf", dir: "mdf/matte-soft", files: { map: "basecolor-v2.png" }, realWidthMm: 800, realHeightMm: 800, roughness: 0.82, normalScale: 0.12, thicknessMm: 18 },
@@ -546,7 +552,7 @@
         clearcoat: definition.clearcoat,
       };
       // Shared tiles retain their detail while the finish controls the tint.
-      if (external.average && colorHex && /^(mdf_|countertop_|stone_marble)/.test(variant)) {
+      if (external.average && colorHex && /^(mdf_|countertop_|stone_marble|leather_espresso|fabric_petrol)/.test(variant)) {
         const tint = new THREE.Color(colorHex);
         for (const channel of ["r", "g", "b"]) {
           material.color[channel] *= tint[channel] / Math.max(external.average[channel], 0.01);

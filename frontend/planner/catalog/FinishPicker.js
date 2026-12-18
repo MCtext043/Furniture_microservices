@@ -1,11 +1,12 @@
 // The original select remains the single source of truth for saved projects and form events.
 const samples = {
+  leather_espresso: "leather", fabric_petrol: "fabric_gray", mdf_olive: "mdf_matte", mdf_clay: "mdf_matte",
   wall_default: "sage",
   mdf_film_matte: "mdf_matte", mdf_film_gloss: "mdf_matte", mdf_enamel: "mdf_matte",
   mdf_plastic: "laminate_grey", countertop_skif: "countertop", countertop_quartz: "countertop",
   countertop_kedr: "wood_oak", countertop_compact: "laminate_grey", stone_marble: "countertop",
 };
-const tiles = new Set(["walnut", "ash", "parquet", "travertine", "sage", "wood_oak", "wood_dark_oak",
+const tiles = new Set(["leather", "boucle", "walnut", "ash", "parquet", "travertine", "sage", "wood_oak", "wood_dark_oak",
   "mdf_matte", "countertop", "board_black", "board_white", "laminate_grey", "fabric_gray", "metal_graphite"]);
 const tints = new Set(Object.keys(samples));
 
@@ -21,6 +22,7 @@ export function initFinishPickers(presets) {
     chip.style.backgroundColor = key === "custom" ? select.dataset.color : presets[key]?.color || "#e6e1d8";
     if (tiles.has(tile)) chip.style.backgroundImage = 'url("/frontend-assets/textures/samples/' + tile + '.webp")';
     if (tints.has(key)) chip.style.backgroundBlendMode = "soft-light";
+
     if (/gloss|chrome|glass/.test(key)) chip.classList.add("polished");
     return chip;
   }
@@ -49,6 +51,7 @@ export function initFinishPickers(presets) {
 
     function refresh() {
       const current = select.selectedOptions[0];
+      list.setAttribute("aria-label", label.textContent);
       trigger.disabled = select.disabled || !current;
       trigger.replaceChildren(swatch(select, select.value), current?.text || "Выберите материал");
       trigger.setAttribute("aria-label", label.textContent + ", " + trigger.textContent);
