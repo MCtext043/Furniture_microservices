@@ -70,6 +70,8 @@
 
 ## Фронтенд
 
+[Карта витрины, запуск без Docker и проверка переходов](docs/storefront.md)
+
 ```
 frontend/
 ├── index.html      # витрина (APP_MODE=user)

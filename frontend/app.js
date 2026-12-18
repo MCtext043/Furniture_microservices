@@ -386,7 +386,8 @@ function setCustomerName(value) {
 function updateAccountButton() {
   const btn = document.getElementById("accountBtn");
   const name = customerName();
-  if (btn) btn.textContent = name ? `Кабинет: ${name}` : "Войти";
+  const label = btn?.querySelector("span") || btn;
+  if (label) label.textContent = name ? `Кабинет: ${name}` : "Войти";
   document.getElementById("accountGuest")?.classList.toggle("d-none", Boolean(name));
   document.getElementById("accountMember")?.classList.toggle("d-none", !name);
   const memberName = document.getElementById("accountMemberName");
@@ -419,7 +420,7 @@ function updatePlannerAuthUi() {
   const hint = document.getElementById("plannerHint");
   if (!hint) return;
   if (!isAuthenticated()) {
-    hint.textContent = "Войдите, чтобы сохранить проект на сервере.";
+    hint.textContent = "Войдите, чтобы сохранить проект в личном кабинете.";
   } else if (hint.textContent.includes("Войдите")) {
     hint.textContent = "Проект можно сохранить или отправить в работу.";
   }
@@ -734,6 +735,11 @@ async function api(method, path, body, withAuth = false) {
       signal: controller.signal,
     });
   } catch (error) {
+    if (APP_MODE === "user") {
+      throw new Error(error?.name === "AbortError"
+        ? "Ответ занимает слишком много времени. Попробуйте ещё раз."
+        : "Проверьте интернет-соединение и попробуйте ещё раз.");
+    }
     if (error?.name === "AbortError") {
       throw new Error(`Таймаут API (${apiBase()}). Проверьте, что Docker запущен.`);
     }
@@ -750,6 +756,11 @@ async function api(method, path, body, withAuth = false) {
   }
   if (!response.ok) {
     const detail = payload?.detail;
+    if (APP_MODE === "user" && (response.status >= 500 || /^\s*</.test(text))) {
+      const error = new Error("Сейчас это действие недоступно. Попробуйте позже.");
+      error.status = response.status;
+      throw error;
+    }
     const message =
       typeof detail === "string"
         ? detail
@@ -6093,7 +6104,8 @@ async function openUserProject(projectId) {
   await loadPlannerProject(projectId);
   const modal = document.getElementById("accountModal");
   if (modal) bootstrap.Modal.getInstance(modal)?.hide();
-  document.getElementById("planner")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (location.hash !== "#planner") location.hash = "planner";
+  else document.getElementById("planner")?.scrollIntoView();
   toast("Проект загружен в планировщик");
 }
 
@@ -7151,6 +7163,7 @@ function initPlannerProgress() {
 
 function initPlannerShortcuts() {
   document.addEventListener("keydown", (event) => {
+    if (document.getElementById("planner")?.hidden) return;
     if (APP_MODE === "admin" || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName || "") || document.querySelector(".modal.show")) return;
     const modifier = event.ctrlKey || event.metaKey;
     if (modifier && event.key.toLowerCase() === "z") { event.preventDefault(); event.shiftKey ? plannerHistory.redo() : plannerHistory.undo(); return; }
@@ -7651,15 +7664,13 @@ function initRoomFinishControls() {
   wallColorEl.addEventListener("input", apply);
 }
 
-async function boot() {
-  applyTheme(document.documentElement.dataset.theme || "light");
-  initCookieConsent();
-  // Connect the storefront before initializing the heavier 3D planner and picker UI.
-  // Otherwise a slow planner startup can leave the page showing its initial loading state.
+async function connectStorefront() {
+  const unavailable = document.querySelector(".catalog-offline");
+  const retry = document.getElementById("retryCatalog");
+  if (retry) retry.textContent = "Загружаем…";
   try {
     await api("GET", "/health");
     await loadPublicPricingConfig();
-    setBackendStatus(true, APP_MODE === "admin" ? "Backend доступен" : "Магазин подключен");
     if (APP_MODE === "admin") {
       await autoLogin();
       await bootAdminPanel();
@@ -7667,18 +7678,28 @@ async function boot() {
     } else {
       if (token()) await refreshAuth();
       await loadDeliverySettings();
-      setBackendStatus(true, "Магазин подключен");
     }
     await loadCatalog();
+    if (unavailable) unavailable.hidden = true;
   } catch (error) {
-    setBackendStatus(false, "Backend недоступен");
-    const grid = document.getElementById("productGrid");
-    const hint = formatApiError(error);
-    if (grid) {
-      grid.innerHTML = `<div class="col-12"><div class="alert alert-warning">Не удалось подключиться к backend (${escapeHtml(apiBase())}): ${escapeHtml(hint)}</div></div>`;
+    if (APP_MODE === "admin") {
+      setBackendStatus(false, "Backend недоступен");
+    } else {
+      console.warn("Storefront unavailable", error);
+      unavailable.hidden = false;
+      document.getElementById("productGrid").setAttribute("aria-busy", "false");
     }
+  } finally {
+    if (retry) retry.textContent = "Повторить загрузку";
   }
+}
+
+async function boot() {
+  applyTheme(document.documentElement.dataset.theme || "light");
+  initCookieConsent();
+  bindClick("retryCatalog", connectStorefront);
   bindClick("themeToggle", toggleTheme);
+  await connectStorefront();
   bindClick("btnLogout", logoutCustomer);
   const apiBaseInput = document.getElementById("apiBase");
   if (apiBaseInput) apiBaseInput.value = localStorage.getItem(LS_API) || defaultApiBase();
@@ -7782,7 +7803,12 @@ async function boot() {
   renderObjects3dList();
   renderBom();
   if (APP_MODE !== "admin") {
-    ensureRoom3D();
+    const planner = document.getElementById("planner");
+    planner.addEventListener("planner:show", ensureRoom3D);
+    planner.addEventListener("planner:hide", () => {
+      if (isSceneImmersive()) setSceneImmersive(false);
+    });
+    if (!planner.hidden) ensureRoom3D();
   }
   updateAccountButton();
 

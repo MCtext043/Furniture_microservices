@@ -48,136 +48,113 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Prata&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="styles.css?v=20261217-kitchen" rel="stylesheet" />
+  <link href="styles.css?v=20261218" rel="stylesheet" />
+  <link href="storefront.css?v=20261218" rel="stylesheet" />
+  <script defer src="storefront.js?v=20261218"></script>
 </head>
-<body>
+<body class="storefront">
   <a class="skip-link" href="#mainContent">Перейти к содержанию</a>
 
   <nav class="navbar navbar-expand-lg sticky-top" aria-label="Основная навигация">
     <div class="container">
       <a class="navbar-brand" href="#top" aria-label="Петров, на главную">
-        <span class="brand-mark" aria-hidden="true">П</span>
+        <svg class="petrov-mark" viewBox="0 0 36 36" aria-hidden="true">
+          <path id="petrovMark" fill="currentColor" fill-rule="evenodd" d="M2 32V4L24 0v30l-5 2V6L7 8v22zm7-3V10l8-1.4V34l-4-1V13l-1 .2V30zm17-27 8 4v26l-5-2V9l-3-1.5z"/>
+        </svg>
         <span>Петров</span>
       </a>
+      <div class="collapse navbar-collapse" id="nav">
+        <ul class="navbar-nav">
+          <li class="nav-item"><a class="nav-link" href="#top">Главная</a></li>
+          <li class="nav-item"><a class="nav-link" href="#howItWorks">Как это работает</a></li>
+          <li class="nav-item"><a class="nav-link" href="#catalog">Каталог</a></li>
+          <li class="nav-item"><a class="nav-link" href="#planner">3D-планировщик</a></li>
+        </ul>
+      </div>
       <div class="navbar-tools">
         <a class="vk-link" href="https://vk.ru/mebelpetrov" target="_blank" rel="noopener noreferrer" aria-label="Петров ВКонтакте (откроется в новой вкладке)">
-          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0077ff"/><path fill="#fff" d="M5 7h2.5c.2 3 1.5 4.3 2.5 4.6V7h2.4v2.7c1-.1 2-1.3 2.4-2.7h2.4c-.3 1.8-1.5 3.1-2.4 3.7 1 .5 2.4 1.7 3 3.8h-2.6c-.5-1.4-1.5-2.5-2.8-2.6v2.6H12C7.5 14.5 5.3 11.4 5 7Z"/></svg>
-          <span>Мы в ВК</span>
+          <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M1 5.8h3.8c.3 4.5 2.4 6.9 4.1 7.5V5.8h3.7v4.3c1.7-.2 3.6-2.1 4.2-4.3h3.9c-.5 2.8-2.4 5-3.8 5.9 1.5.7 4 2.7 4.9 6.2h-4.2c-.7-2.1-2.5-4-5-4.2v4.2C5.7 18 1.4 13.4 1 5.8Z"/></svg>
         </a>
-        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Включить тёмную тему" title="Сменить тему"><span aria-hidden="true">☾</span></button>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Открыть меню">
-          <span class="navbar-toggler-icon"></span>
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Сменить тему">
+          <span class="visually-hidden" aria-hidden="true"></span>
+          <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 15A9 9 0 0 1 9 4a8.6 8.6 0 1 0 11 11Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g></svg>
         </button>
-      </div>
-      <div class="collapse navbar-collapse" id="nav">
-        <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
-          <li class="nav-item"><a class="nav-link" href="#howItWorks">Как это работает</a></li>
-          <li class="nav-item"><a class="nav-link" href="#planner">Планировщик</a></li>
-          <li class="nav-item"><a class="nav-link" href="#catalog">Каталог</a></li>
-          <li class="nav-item">
-            <button class="btn btn-quiet ms-lg-2" data-bs-toggle="modal" data-bs-target="#accountModal" id="accountBtn">Войти</button>
-          </li>
-          <li class="nav-item">
-            <button class="btn btn-cart ms-lg-1" data-bs-toggle="offcanvas" data-bs-target="#cartCanvas" aria-controls="cartCanvas">
-              Корзина <span class="cart-count" id="cartCount" aria-label="Товаров в корзине">0</span>
-            </button>
-          </li>
-          <li class="nav-item"><a class="btn btn-primary nav-cta ms-lg-1" href="#planner">Создать проект</a></li>
-        </ul>
+        <button type="button" data-bs-toggle="modal" data-bs-target="#accountModal" id="accountBtn">
+          <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 6.5 0 0 1 15 0"/></svg>
+          <span>Войти</span>
+        </button>
+        <button type="button" class="btn-cart" data-bs-toggle="offcanvas" data-bs-target="#cartCanvas" aria-controls="cartCanvas">
+          <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7.5h15L21 21H3ZM8.5 9V6a3.5 3.5 0 1 1 7 0v3"/></svg>
+          <span class="visually-hidden">Корзина</span><span class="cart-count" id="cartCount">0</span>
+        </button>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Меню">
+          <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20"/></svg>
+        </button>
       </div>
     </div>
   </nav>
 
-  <header class="hero" id="top">
-    <div class="container hero-container">
-      <div class="hero-copy reveal-item">
-        <div class="eyebrow">Петров мебель · Ижевск и Удмуртия</div>
-        <h1>Мебель на заказ<br /><span>в Ижевске</span></h1>
-        <p class="hero-lead">Задайте размеры комнаты, расставьте мебель в 3D и получите ориентировочную стоимость проекта ещё до покупки.</p>
-        <div class="hero-actions">
-          <a href="#planner" class="btn btn-primary btn-lg">Начать планирование</a>
-          <a href="#catalog" class="btn btn-link-arrow">Посмотреть каталог <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="hero-assurances" aria-label="Преимущества сервиса">
-          <span><i aria-hidden="true">01</i> Свои размеры</span>
-          <span><i aria-hidden="true">02</i> Наглядный 3D</span>
-          <span><i aria-hidden="true">03</i> Расчёт проекта</span>
-        </div>
-      </div>
-
-      <div class="hero-visual reveal-item" aria-label="Пример комнаты в планировщике">
-        <div class="room-preview" aria-hidden="true">
-          <div class="preview-wall preview-wall-back"></div>
-          <div class="preview-wall preview-wall-side"></div>
-          <div class="preview-floor"></div>
-          <div class="preview-cabinet"><span></span><span></span><i></i><b></b><em></em></div>
-          <div class="preview-sofa"><div class="sofa-back"><i></i><i></i></div><div class="sofa-seat"><i></i><i></i></div><span></span><span></span></div>
-          <div class="preview-rug"></div>
-        </div>
-        <div class="floating-note note-material">
-          <span class="material-swatch"></span>
-          <span><small>Материал</small><strong>Тёмный дуб</strong></span>
-        </div>
-        <div class="floating-note note-size">
-          <small>Комната</small><strong>6 × 5 м</strong>
-        </div>
-        <div class="connection-card">
-          <span class="status-dot" id="backendDot"></span>
-          <span><small>Состояние сервиса</small><strong id="backendStatus">Подключаем витрину...</strong></span>
-        </div>
-      </div>
-    </div>
-  </header>
-
   <main id="mainContent">
-    <!-- <section class="section how-section" id="howItWorks">
-      <div class="container">
-        <div class="section-heading section-heading-split">
-          <div>
-            <div class="eyebrow">Простой путь к проекту</div>
-            <h2>От пустой комнаты<br />до готового решения</h2>
-          </div>
-          <p>Планировщик ведёт по шагам и не требует опыта в профессиональных программах.</p>
-        </div>
-        <ol class="process-grid">
-          <li class="process-step"><span>01</span><strong>Укажите размеры</strong><p>Введите ширину, длину и высоту комнаты.</p></li>
-          <li class="process-step"><span>02</span><strong>Добавьте мебель</strong><p>Выберите тип, габариты и подходящий материал.</p></li>
-          <li class="process-step"><span>03</span><strong>Оцените результат</strong><p>Перемещайте мебель по полу и регулируйте высоту навесных шкафов прямо в 3D-сцене.</p></li>
-          <li class="process-step"><span>04</span><strong>Сохраните проект</strong><p>Получите расчёт и отправьте решение в работу.</p></li>
-        </ol>
+    <header class="hero" id="top">
+      <div class="interiors" aria-hidden="true">
+        <img class="is-current" src="/frontend-assets/interiors/kitchen.webp" data-room="Кухня" alt="" fetchpriority="high" />
+        <img src="/frontend-assets/interiors/living.webp" data-room="Гостиная" alt="" fetchpriority="low" />
+        <img src="/frontend-assets/interiors/bedroom.webp" data-room="Спальня" alt="" fetchpriority="low" />
       </div>
-    </section> -->
+      <div class="container hero-layout">
+        <div class="hero-copy">
+          <div class="hero-kicker">Мебельная мастерская</div>
+          <h1>Мебель на заказ<br /><em>в Ижевске</em></h1>
+          <p>Спроектируйте комнату в 3D, выберите материалы и&nbsp;узнайте примерную стоимость мебели.</p>
+          <div class="hero-actions">
+            <a href="#planner" class="btn btn-primary">Создать 3D-проект
+              <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7"/></svg>
+            </a>
+            <a href="#catalog" class="btn hero-catalog">Смотреть каталог</a>
+          </div>
+        </div>
+        <div class="hero-footer">
+          <a class="next-section" href="#howItWorks">
+            <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18m-7-7 7 7 7-7"/></svg>
+            Как это работает
+          </a>
+          <div class="gallery-controls" role="group" aria-label="Примеры интерьеров">
+            <span class="gallery-title" aria-live="polite" aria-atomic="true">Кухня</span>
+            <span class="gallery-index" aria-hidden="true">01</span>
+            <span class="gallery-meter" aria-hidden="true"></span>
+            <span class="gallery-total" aria-hidden="true">03</span>
+            <button type="button" data-direction="-1" aria-label="Предыдущий интерьер"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m7-7-7 7 7 7"/></svg></button>
+            <button type="button" data-direction="1" aria-label="Следующий интерьер"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </header>
 
     <section class="section how-section" id="howItWorks">
       <div class="container">
         <div class="section-heading section-heading-split">
           <div>
-            <div class="eyebrow">Простой путь к проекту</div>
-            <h2>От пустой комнаты<br />до готового решения</h2>
+            <div class="eyebrow">Как это работает</div>
+            <h2>От замеров до заказа</h2>
           </div>
-          <div class="heading-right">
-            <p>Планировщик ведёт по шагам и не требует опыта в профессиональных программах.</p>
-            <div class="accuracy-badge">
-              <span class="accuracy-icon">📐</span>
-              <span class="accuracy-text">Соберите комнату под себя <span class="accuracy-highlight">(с погрешностью 5% к стоимости)</span></span>
-            </div>
-          </div>
+          <a href="#planner" class="btn btn-primary">Открыть планировщик</a>
         </div>
         <ol class="process-grid">
-          <li class="process-step"><span>01</span><strong>Укажите размеры</strong><p>Введите ширину, длину и высоту комнаты.</p></li>
-          <li class="process-step"><span>02</span><strong>Добавьте мебель</strong><p>Выберите тип, габариты и подходящий материал.</p></li>
-          <li class="process-step"><span>03</span><strong>Оцените результат</strong><p>Перемещайте мебель по полу и регулируйте высоту навесных шкафов прямо в 3D-сцене.</p></li>
-          <li class="process-step"><span>04</span><strong>Сохраните проект</strong><p>Получите расчёт и отправьте решение в работу.</p></li>
+          <li><span>01</span><strong>Задайте размеры</strong><p>Введите ширину, длину и высоту комнаты в миллиметрах.</p></li>
+          <li><span>02</span><strong>Подберите мебель</strong><p>Расставьте предметы в 3D. Подберите размеры, цвет и отделку.</p></li>
+          <li><span>03</span><strong>Проверьте стоимость</strong><p>Посмотрите предварительный расчёт. Он меняется вместе с проектом.</p></li>
+          <li><span>04</span><strong>Отправьте проект</strong><p>Сохраните проект в личном кабинете и передайте его мастеру для уточнения деталей.</p></li>
         </ol>
       </div>
     </section>
+
 
     <section class="section planner-section" id="planner">
       <div class="container-fluid planner-container">
         <div class="section-heading planner-heading">
           <div class="eyebrow">3D-планировщик</div>
           <h2>Соберите комнату под себя</h2>
-          <p>Двигайтесь по шагам слева направо. Перетаскивайте мебель прямо в 3D-сцене: она встанет на пол или на другой предмет.</p>
+          <p>Задайте размеры комнаты и перетащите мебель на нужное место.</p>
         </div>
 
         <div class="planner-progress" id="plannerProgress" aria-label="Этапы создания проекта">
@@ -306,7 +283,7 @@
                 <button class="btn btn-quiet d-none" id="btnGenerateBom">Обновить детали</button>
                 <button class="btn btn-primary" id="btnSubmitToWork">Отправить в работу</button>
               </div>
-              <div class="planner-hint" id="plannerHint" role="status">Войдите, чтобы сохранить проект на сервере.</div>
+              <div class="planner-hint" id="plannerHint" role="status">Войдите, чтобы сохранить проект в личном кабинете.</div>
             </div> -->
             <div class="control-section save-section">
               <div class="control-heading"><span>03</span><div><h3>Сохранение</h3><p>Заполните контактные данные, чтобы мы могли связаться с вами.</p></div></div>
@@ -326,7 +303,7 @@
                 <button class="btn btn-quiet d-none" id="btnGenerateBom">Обновить детали</button>
                 <button class="btn btn-primary" id="btnSubmitToWork">Отправить в работу</button>
               </div>
-              <div class="planner-hint" id="plannerHint" role="status">Войдите, чтобы сохранить проект на сервере.</div>
+              <div class="planner-hint" id="plannerHint" role="status">Войдите, чтобы сохранить проект в личном кабинете.</div>
             </div>
           </aside>
 
@@ -453,9 +430,9 @@
       <div class="container">
         <div class="section-heading section-heading-split catalog-heading">
           <div>
-            <div class="eyebrow">Каталог</div>
-            <h2>Основа будущего интерьера</h2>
-            <p>Выбирайте готовую мебель или используйте её как отправную точку для проекта.</p>
+            <div class="eyebrow">Петров мебель</div>
+            <h2>Каталог мебели</h2>
+            <p>Выберите готовую модель или возьмите её за основу своего проекта.</p>
           </div>
           <div class="search-field">
             <label for="searchInput">Поиск по каталогу</label>
@@ -467,6 +444,14 @@
         <div class="catalog-toolbar">
           <div class="category-list" id="categoryPills" aria-label="Категории товаров"></div>
           <span class="catalog-hint">Нажмите на категорию, чтобы сузить выбор</span>
+        </div>
+        <div class="catalog-offline" role="status" hidden>
+          <div>
+            <h3>Каталог временно недоступен</h3>
+            <p>Пока мы не можем показать товары. Вы можете продолжить работу над комнатой в 3D.</p>
+            <a href="#planner" class="btn btn-primary">Открыть планировщик</a>
+            <button type="button" class="btn btn-quiet" id="retryCatalog">Повторить загрузку</button>
+          </div>
         </div>
         <div class="row g-4 product-grid" id="productGrid" aria-live="polite" aria-busy="true">
           <div class="col-md-6 col-xl-4"><div class="product-skeleton"><span></span><i></i><i></i><i></i></div></div>
@@ -487,7 +472,7 @@
 
   <footer class="site-footer">
     <div class="container footer-grid">
-      <div><a class="navbar-brand" href="#top"><span class="brand-mark" aria-hidden="true">П</span><span>Петров</span></a><p>Мебель на заказ и проектирование комнат в Ижевске и Удмуртии.</p><a href="mailto:petrov_mebel@mail.ru">petrov_mebel@mail.ru</a></div>
+      <div><a class="navbar-brand" href="#top"><svg class="petrov-mark" viewBox="0 0 36 36" aria-hidden="true"><use href="#petrovMark"/></svg><span>Петров</span></a><p>Мебель на заказ и проектирование комнат в Ижевске и Удмуртии.</p><a href="mailto:petrov_mebel@mail.ru">petrov_mebel@mail.ru</a></div>
       <nav aria-label="Навигация в подвале"><a href="#catalog">Каталог</a><a href="#planner">Планировщик</a><a href="#howItWorks">Как это работает</a></nav>
       <div class="footer-service"><span>Правовая информация</span><a href="privacy.html">Политика конфиденциальности</a><a href="consent.html">Согласие на обработку данных</a><a href="terms.html">Условия использования и продажи</a><a href="cookies.html">Файлы cookie</a><button class="footer-link-button" type="button" data-open-cookie-settings>Настройки cookie</button><a href="admin.html" rel="nofollow">Для сотрудников</a></div>
     </div>
@@ -817,7 +802,7 @@
   </div>
 
   <section class="cookie-consent" id="cookieConsent" hidden aria-label="Настройки файлов cookie" role="dialog" aria-live="polite">
-    <div><strong>Управление данными на устройстве</strong><p>Мы используем необходимые локальные данные для входа, корзины и работы планировщика. Необязательные функции включаются только с вашего согласия.</p><a href="cookies.html">Подробнее о cookie</a></div>
+    <p>Для входа, корзины и планировщика нужны <a href="cookies.html">файлы cookie</a>. Остальные — с вашего согласия.</p>
     <div class="cookie-consent-actions"><button class="btn btn-quiet" type="button" data-cookie-choice="necessary">Только необходимые</button><button class="btn btn-quiet" type="button" data-bs-toggle="modal" data-bs-target="#cookiePreferencesModal">Настроить</button><button class="btn btn-primary" type="button" data-cookie-choice="all">Принять все</button></div>
   </section>
 
@@ -835,6 +820,6 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script src="dimensions3d.js?v=20260721-cad-dimensions-v2"></script>
   <script src="textures3d.js?v=20261217-kitchen"></script>
-  <script type="module" src="app.js?v=20261217-kitchen"></script>
+  <script type="module" src="app.js?v=20261218"></script>
 </body>
 </html>
