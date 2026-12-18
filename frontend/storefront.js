@@ -1,59 +1,61 @@
-// Keep the planner in the DOM so switching sections preserves the user's scene.
+// Native anchors keep all sections scrollable and preserve browser history.
 const hero = document.getElementById("top");
-const how = document.getElementById("howItWorks");
-const planner = document.getElementById("planner");
-const catalog = document.getElementById("catalog");
-const cta = document.querySelector(".final-cta");
 const menu = document.getElementById("nav");
-const links = menu.querySelectorAll(".nav-link");
-const homeTitle = document.title;
+const links = [...menu.querySelectorAll(".nav-link")];
+const sections = links.map(link => document.querySelector(link.hash));
+const windows = document.querySelectorAll(".interior-window");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-
+const clamp = value => Math.max(0, Math.min(1, value));
 let activeSection;
-function highlight(id) {
-  if (activeSection === id) return;
-  activeSection = id;
-  for (const link of links) {
-    if (link.hash === "#" + id) link.setAttribute("aria-current", "location");
-    else link.removeAttribute("aria-current");
+let frame;
+
+function updateScroll() {
+  frame = null;
+  const height = innerHeight;
+  const marker = Math.min(height * .4, 300);
+  const current = sections.filter(section => section.getBoundingClientRect().top <= marker).pop() || hero;
+  if (current !== activeSection) {
+    activeSection = current;
+    for (const link of links) {
+      if (link.hash === "#" + current.id) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    }
+  }
+  document.body.classList.toggle("over-photo", scrollY < 40);
+  if (reducedMotion.matches) return;
+  const progress = scrollY / Math.max(1, document.documentElement.scrollHeight - height);
+  document.body.style.setProperty("--reading", clamp(progress));
+  if (scrollY <= hero.offsetHeight + 100) {
+    hero.style.setProperty("--hero-shift", Math.max(0, scrollY * .22) + "px");
+  }
+  for (const photo of windows) {
+    const rect = photo.getBoundingClientRect();
+    if (rect.bottom < -100 || rect.top > height + 100) continue;
+    const reveal = clamp((height - rect.top) / Math.min(height * .55, rect.height));
+    photo.style.setProperty("--inset", (1 - reveal) * 23 + "%");
+    photo.style.setProperty("--drift", (clamp((height - rect.top) / (height + rect.height)) - .5) * 15 + "%");
   }
 }
 
-function updateHeader() {
-  const overPhoto = !hero.hidden && scrollY < 40;
-  document.body.classList.toggle("over-photo", overPhoto);
-  if (!hero.hidden) highlight(how.getBoundingClientRect().top < innerHeight * 0.5 ? how.id : hero.id);
+function scheduleScroll() {
+  if (!frame) frame = requestAnimationFrame(updateScroll);
 }
+window.addEventListener("scroll", scheduleScroll, { passive: true });
+window.addEventListener("resize", scheduleScroll);
+window.addEventListener("load", scheduleScroll);
+reducedMotion.addEventListener("change", scheduleScroll);
+if (window.ResizeObserver) new ResizeObserver(scheduleScroll).observe(document.body);
+updateScroll();
 
-function route() {
-  const id = location.hash.slice(1);
-  const target = document.getElementById(id);
-  const page = planner.contains(target) ? planner : catalog.contains(target) ? catalog : hero;
-  return { target, page };
-}
-
-function showSection(initial = false) {
-  const { target, page } = route();
-  const changed = page.hidden;
-  if (page !== planner && !planner.hidden) planner.dispatchEvent(new Event("planner:hide"));
-  hero.hidden = how.hidden = page !== hero;
-  planner.hidden = page !== planner;
-  catalog.hidden = cta.hidden = page !== catalog;
-  document.title = page === hero ? homeTitle : (page === planner ? "3D-планировщик" : "Каталог мебели") + " — Петров мебель";
-  highlight(page.id);
-  if (changed) {
-    window.scrollTo({ top: 0, behavior: "instant" });
-    if (page === planner) planner.dispatchEvent(new Event("planner:show"));
-  }
-  if (target === how || (changed && page.contains(target) && page !== target)) {
-    target.scrollIntoView({ behavior: initial || changed || reducedMotion.matches ? "instant" : "smooth" });
-  }
-  if (!initial && changed) {
-    const heading = (target === how ? how : page).querySelector("h1, h2");
-    heading.tabIndex = -1;
-    heading.focus({ preventScroll: true });
-  }
-  updateHeader();
+if (window.IntersectionObserver) {
+  const reveal = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("entered");
+      reveal.unobserve(entry.target);
+    }
+  }, { rootMargin: "0px 0px -8% 0px" });
+  document.querySelectorAll(".how-section, .planner-workspace, .planner-estimate, .catalog-heading").forEach(el => reveal.observe(el));
 }
 
 document.querySelector(".navbar").addEventListener("click", event => {
@@ -61,15 +63,6 @@ document.querySelector(".navbar").addEventListener("click", event => {
     window.bootstrap?.Collapse.getInstance(menu)?.hide();
   }
 });
-window.addEventListener("hashchange", () => {
-  if (route().page.hidden && document.startViewTransition && !reducedMotion.matches) {
-    document.startViewTransition(() => showSection());
-  } else {
-    showSection();
-  }
-});
-window.addEventListener("scroll", updateHeader, { passive: true });
-showSection(true);
 
 const slides = [...hero.querySelectorAll(".interiors img")];
 const controls = hero.querySelector(".gallery-controls");

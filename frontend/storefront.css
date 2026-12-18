@@ -194,16 +194,6 @@
 .how-section .process-grid span { margin-bottom: 20px; font: 1.45rem "Prata", Georgia, serif; }
 .how-section .process-grid strong { font-size: 1.13rem; }
 .how-section .process-grid p { font-size: .94rem; }
-.storefront .planner-section { padding-top: 40px; background: #221e1a; }
-.storefront .planner-section::before { display: none; }
-.storefront .planner-heading h2 { font-size: clamp(2rem, 3vw, 3rem); }
-.storefront .planner-heading .eyebrow { color: var(--accent); }
-.storefront .planner-progress button::after { background: var(--accent); }
-.storefront .planner-progress button:disabled { opacity: .7; }
-.storefront .planner-progress button > span { gap: 1px; align-items: flex-start; color: inherit; border: 0; min-height: 0; }
-.storefront .planner-progress strong { font-size: .83rem; }
-.storefront .planner-progress small { font-size: .7rem; }
-.storefront .planner-section, .storefront .catalog-section { min-height: calc(100svh - var(--bar)); }
 .storefront .catalog-section { background: var(--color-bg); }
 .storefront .product-grid > .empty-state, .storefront .product-grid > .col-12 { grid-column: 1 / -1; }
 .catalog-section:has(.catalog-offline:not([hidden])) :is(.search-field, .catalog-toolbar, .catalog-heading p, .product-grid),
@@ -232,17 +222,13 @@
 .cookie-consent .btn { min-height: 40px; padding: 8px 14px; font-size: .78rem; }
 .storefront:has(#cookieConsent:not([hidden])) .hero-layout { padding-bottom: 100px !important; }
 @media (prefers-reduced-motion: no-preference) {
-  .hero-copy > *, .hero-footer, .storefront .section-heading, .storefront .product-grid, .storefront .planner-progress {
+  .hero-copy > *, .hero-footer {
     animation: rise .55s cubic-bezier(.22,.7,.25,1) both;
   }
   .hero h1 { animation-delay: 65ms; }
-  .hero-copy p, .storefront .product-grid, .storefront .planner-progress { animation-delay: 130ms; }
+  .hero-copy p { animation-delay: 130ms; }
   .hero-actions { animation-delay: 195ms; }
   .hero-footer { animation-delay: 260ms; }
-  ::view-transition-old(root) { animation: page-out .32s ease both; }
-  ::view-transition-new(root) { animation: page-in .44s cubic-bezier(.22,.7,.25,1) both; }
-  @keyframes page-out { to { opacity: 0; transform: scale(.985); } }
-  @keyframes page-in { from { opacity: 0; transform: translateY(28px); } }
 }
 @media (max-width: 1199px) {
   .storefront { --container: 92%; }
@@ -302,7 +288,6 @@
   .storefront:has(#cookieConsent:not([hidden])) .hero-layout { padding-bottom: 148px !important; }
   .storefront .section-heading-split { align-items: start; gap: 22px; }
   .how-section .section-heading .btn { display: inline-flex; margin-top: 14px; }
-  .storefront .planner-section { padding-top: 28px; }
 }
 @media (max-width: 399px) {
   .hero-actions .btn { font-size: .78rem; padding: 0 12px; }

@@ -48,9 +48,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Prata&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="styles.css?v=20261218" rel="stylesheet" />
-  <link href="storefront.css?v=20261218" rel="stylesheet" />
-  <script defer src="storefront.js?v=20261218"></script>
+  <link href="styles.css?v=20261218-2" rel="stylesheet" />
+  <link href="storefront.css?v=20261218-2" rel="stylesheet" />
+  <link href="studio.css?v=20261218-2" rel="stylesheet" />
+  <script defer src="storefront.js?v=20261218-2"></script>
 </head>
 <body class="storefront">
   <a class="skip-link" href="#mainContent">Перейти к содержанию</a>
@@ -67,8 +68,8 @@
         <ul class="navbar-nav">
           <li class="nav-item"><a class="nav-link" href="#top">Главная</a></li>
           <li class="nav-item"><a class="nav-link" href="#howItWorks">Как это работает</a></li>
-          <li class="nav-item"><a class="nav-link" href="#catalog">Каталог</a></li>
           <li class="nav-item"><a class="nav-link" href="#planner">3D-планировщик</a></li>
+          <li class="nav-item"><a class="nav-link" href="#catalog">Каталог</a></li>
         </ul>
       </div>
       <div class="navbar-tools">
@@ -131,6 +132,7 @@
     </header>
 
     <section class="section how-section" id="howItWorks">
+      <div class="interior-window" aria-hidden="true"><img src="/frontend-assets/interiors/living.webp" alt="" /></div>
       <div class="container">
         <div class="section-heading section-heading-split">
           <div>
@@ -151,29 +153,28 @@
 
     <section class="section planner-section" id="planner">
       <div class="container-fluid planner-container">
-        <div class="section-heading planner-heading">
-          <div class="eyebrow">3D-планировщик</div>
-          <h2>Соберите комнату под себя</h2>
-          <p>Задайте размеры комнаты и перетащите мебель на нужное место.</p>
+        <div class="planner-heading">
+          <h2>3D-планировщик</h2>
+          <a class="studio-budget" href="#costPane"><span>Стоимость проекта</span><strong id="studioPrice"></strong><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l7 7 7-7"/></svg></a>
         </div>
-
-        <div class="planner-progress" id="plannerProgress" aria-label="Этапы создания проекта">
-          <button class="active" type="button" data-planner-step="1"><i>1</i><span><strong>Комната</strong><small>Задайте размеры</small></span></button>
-          <button type="button" data-planner-step="2"><i>2</i><span><strong>Мебель</strong><small>Добавьте предметы</small></span></button>
-          <button type="button" data-planner-step="3"><i>3</i><span><strong>Проверка</strong><small>Оцените результат</small></span></button>
-          <button type="button" data-planner-step="4"><i>4</i><span><strong>Сохранение</strong><small>Сохраните проект</small></span></button>
-        </div>
-
         <div class="planner-workspace">
           <aside class="planner-controls" aria-label="Параметры проекта">
-            <div class="control-section">
-              <div class="control-heading"><span>01</span><div><h3>Размеры комнаты</h3><p>Укажите габариты в миллиметрах.</p></div></div>
+            <div class="studio-tabs" id="plannerProgress" role="group" aria-label="Инструменты планировщика">
+              <button type="button" id="studioTab1" aria-controls="studioPanel1" aria-pressed="true" data-planner-step="1"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3V4zm6 0v7H3m12 9v-6h6"/></svg><span>Комната</span></button>
+              <button type="button" id="studioTab2" aria-controls="studioPanel2" aria-pressed="false" data-planner-step="2"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M5 18v2m14-2v2M3 18h18v-6a2 2 0 0 0-4 0v2H7v-2a2 2 0 0 0-4 0z"/></svg><span>Мебель</span></button>
+              <button type="button" id="studioTab3" aria-controls="studioPanel3" aria-pressed="false" data-planner-step="3"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>В сцене</span></button>
+              <button type="button" id="studioTab4" aria-controls="studioPanel4" aria-pressed="false" data-planner-step="4"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h12l4 4v14H4zM8 3v6h7V3M8 21v-7h8v7"/></svg><span>Проект</span></button>
+            </div>
+            <div class="control-section" id="studioPanel1" aria-labelledby="studioTab1">
+              <div class="control-heading"><h3>Размеры комнаты</h3><span>мм</span></div>
               <div class="field-grid field-grid-3">
                 <div class="form-field"><label for="roomWidth">Ширина <span>мм</span></label><input class="form-control" id="roomWidth" type="number" min="2000" step="100" value="6000" /></div>
                 <div class="form-field"><label for="roomLength">Длина <span>мм</span></label><input class="form-control" id="roomLength" type="number" min="2000" step="100" value="5000" /></div>
                 <div class="form-field"><label for="roomHeight">Высота <span>мм</span></label><input class="form-control" id="roomHeight" type="number" min="2000" step="100" value="2800" /></div>
               </div>
-              <div class="field-grid field-grid-2">
+              <button class="btn btn-primary w-100" id="btnApplyRoomSize">Применить размеры</button>
+              <div class="surface-fields">
+                <h3>Отделка</h3>
                 <div class="form-field">
                   <label for="roomFloorTexture">Пол</label>
                   <select class="form-select" id="roomFloorTexture">
@@ -205,13 +206,12 @@
                   <input class="form-control form-control-color" type="color" id="roomWallColor" value="#FAF7F2" title="Цвет стен" disabled />
                 </div>
               </div>
-              <button class="btn btn-secondary w-100" id="btnApplyRoomSize">Применить размеры</button>
+              <button class="studio-next" id="studioDemo" type="button"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg> Попробовать демо-комплект</button>
             </div>
 
-            <div class="control-section">
-              <div class="control-heading"><span>02</span><div><h3>Мебель</h3><p>Добавьте предмет и настройте его вид.</p></div></div>
+            <div class="control-section" id="studioPanel2" aria-labelledby="studioTab2" hidden>
               <button class="btn object-catalog-trigger w-100" type="button" data-bs-toggle="modal" data-bs-target="#objectPickerModal" id="btnOpenObjectPicker">
-                <span class="object-catalog-trigger-icon" aria-hidden="true">3D</span>
+                <span class="object-catalog-trigger-icon" aria-hidden="true"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2.5 7.5v10L12 23l9.5-5.5v-10zM3 8l9 5 9-5m-9 5v9"/></svg></span>
                 <span class="object-catalog-trigger-copy"><strong>Каталог предметов</strong><small>Выбрать готовую 3D-модель</small></span>
                 <span class="object-catalog-trigger-arrow" aria-hidden="true">→</span>
               </button>
@@ -267,63 +267,12 @@
               </div>
               <div class="control-actions">
                 <button class="btn btn-primary" id="btnAddObject3d">Добавить в комнату</button>
-                <button class="btn btn-quiet" id="btnAddFurniture">Добавить демо-комплект</button>
+                <button class="btn btn-quiet" id="btnAddFurniture">Загрузить демо-комплект</button>
               </div>
-              <div id="objects3dList" class="object-list" aria-live="polite">Объектов в комнате пока нет.</div>
             </div>
-
-            <!-- <div class="control-section save-section">
-              <div class="control-heading"><span>03</span><div><h3>Сохранение</h3><p>Назовите проект, чтобы вернуться к нему позже.</p></div></div>
-              <div class="field-grid field-grid-2">
-                <div class="form-field"><label for="projectName">Название проекта</label><input class="form-control" id="projectName" placeholder="Например, кухня дома" /></div>
-                <div class="form-field"><label for="projectLocation">Город или адрес</label><input class="form-control" id="projectLocation" placeholder="Самара" /></div>
-              </div>
-              <div class="control-actions save-actions">
-                <button class="btn btn-secondary" id="btnCreateRoom">Сохранить проект</button>
-                <button class="btn btn-quiet d-none" id="btnGenerateBom">Обновить детали</button>
-                <button class="btn btn-primary" id="btnSubmitToWork">Отправить в работу</button>
-              </div>
-              <div class="planner-hint" id="plannerHint" role="status">Войдите, чтобы сохранить проект в личном кабинете.</div>
-            </div> -->
-            <div class="control-section save-section">
-              <div class="control-heading"><span>03</span><div><h3>Сохранение</h3><p>Заполните контактные данные, чтобы мы могли связаться с вами.</p></div></div>
-              <div class="form-field"><label for="projectName">Название проекта</label><input class="form-control" id="projectName" placeholder="Например, кухня дома" maxlength="200" /></div>
-              <div class="field-grid field-grid-2">
-                <div class="form-field"><label for="customerName">Ваше имя</label><input class="form-control" id="customerName" placeholder="Иван Иванов" /></div>
-                <div class="form-field"><label for="customerPhone">Номер телефона</label><input class="form-control" id="customerPhone" placeholder="+7 (900) 123-45-67" type="tel" /></div>
-                <div class="form-field"><label for="customerEmail">Email</label><input class="form-control" id="customerEmail" placeholder="ivan@example.com" type="email" /></div>
-                <div class="form-field"><label for="projectLocation">Город или адрес</label><input class="form-control" id="projectLocation" placeholder="Ижевск" /></div>
-              </div>
-              <div class="form-check legal-consent-check">
-                <input class="form-check-input" type="checkbox" id="projectConsent" />
-                <label class="form-check-label" for="projectConsent">Я даю <a href="consent.html" target="_blank" rel="noopener">согласие на обработку персональных данных</a> и принимаю <a href="terms.html" target="_blank" rel="noopener">условия использования</a>.</label>
-              </div>
-              <div class="control-actions save-actions">
-                <button class="btn btn-secondary" id="btnCreateRoom">Сохранить проект</button>
-                <button class="btn btn-quiet d-none" id="btnGenerateBom">Обновить детали</button>
-                <button class="btn btn-primary" id="btnSubmitToWork">Отправить в работу</button>
-              </div>
-              <div class="planner-hint" id="plannerHint" role="status">Войдите, чтобы сохранить проект в личном кабинете.</div>
-            </div>
-          </aside>
-
-          <div class="planner-preview">
-            <div class="preview-header">
-              <div><span class="live-indicator"><i></i> Предпросмотр</span><h3>Ваша комната</h3></div>
-              <div class="preview-header-actions"><p>Выберите объект, чтобы увидеть его размеры и изменить положение.</p><button class="btn btn-quiet btn-sm" id="btnPlannerFullscreen" type="button" aria-pressed="false">⛶ На весь экран</button></div>
-            </div>
-            <div class="tab-content preview-content">
-              <div class="scene-pane" id="room3dPane">
-                <div class="viewer-3d" id="room3d">
-                  <span class="viewer-badge">3D-планировщик</span>
-                  <button class="btn btn-primary viewer-detach d-none" type="button" data-selected-object-action="detach" disabled>
-                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M8 5H5a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h3m8-14h3a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-3M12 3v3m0 5v2m0 5v3"/>
-                    </svg>
-                    Отсоединить
-                  </button>
-                </div>
-                <div class="viewer-help" id="directDragHint"><span>Тяните предмет для перемещения, фон — для вращения сцены.</span><span>Два пальца: свайп — сдвиг всей сцены, сведение и разведение — масштаб. На компьютере также работают Shift + перетаскивание и Alt + колесо.</span></div>
+            <div class="control-section" id="studioPanel3" aria-labelledby="studioTab3" hidden>
+              <div class="control-heading"><h3>Предметы в комнате</h3><span id="studioCount">0</span></div>
+              <div id="objects3dList" class="object-list" aria-live="polite"></div>
                 <div class="object-transform-panel is-empty" id="selectedObjectTransform">
                   <div class="object-transform-heading">
                     <div><small>Выбранный предмет</small><strong id="selectedObjectTitle">Предмет не выбран</strong></div>
@@ -350,6 +299,64 @@
                     <span id="selectedObjectTransformStatus" role="status">Выберите предмет в сцене</span>
                   </div>
                 </div>
+              <button class="studio-next" data-planner-step="4" type="button">Перейти к сохранению <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7"/></svg></button>
+            </div>
+            <div class="control-section save-section" id="studioPanel4" aria-labelledby="studioTab4" hidden>
+              <div class="control-heading"><h3>Сохранение проекта</h3></div>
+              <div class="form-field"><label for="projectName">Название проекта</label><input class="form-control" id="projectName" placeholder="Например, кухня дома" maxlength="200" /></div>
+              <div class="field-grid field-grid-2">
+                <div class="form-field"><label for="customerName">Ваше имя</label><input class="form-control" id="customerName" placeholder="Иван Иванов" /></div>
+                <div class="form-field"><label for="customerPhone">Номер телефона</label><input class="form-control" id="customerPhone" placeholder="+7 (900) 123-45-67" type="tel" /></div>
+                <div class="form-field"><label for="customerEmail">Email</label><input class="form-control" id="customerEmail" placeholder="ivan@example.com" type="email" /></div>
+                <div class="form-field"><label for="projectLocation">Город или адрес</label><input class="form-control" id="projectLocation" placeholder="Ижевск" /></div>
+              </div>
+              <div class="form-check legal-consent-check">
+                <input class="form-check-input" type="checkbox" id="projectConsent" />
+                <label class="form-check-label" for="projectConsent">Я даю <a href="consent.html" target="_blank" rel="noopener">согласие на обработку персональных данных</a> и принимаю <a href="terms.html" target="_blank" rel="noopener">условия использования</a>.</label>
+              </div>
+              <div class="control-actions save-actions">
+                <button class="btn btn-secondary" id="btnCreateRoom">Сохранить проект</button>
+                <button class="btn btn-quiet d-none" id="btnGenerateBom">Обновить детали</button>
+                <button class="btn btn-primary" id="btnSubmitToWork">Отправить в работу</button>
+              </div>
+              <div class="planner-hint" id="plannerHint" role="status">Войдите, чтобы сохранить проект в личном кабинете.</div>
+            </div>
+          </aside>
+
+          <div class="planner-preview">
+            <div class="studio-tools">
+              <div class="studio-views" role="group" aria-label="Ракурс">
+                <button type="button" data-studio-action="perspective" aria-pressed="true"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2.5 7.5v10L12 23l9.5-5.5v-10zM3 8l9 5 9-5m-9 5v9"/></svg>3D</button>
+                <button type="button" data-studio-action="top" aria-pressed="false">Сверху</button>
+              </div>
+              <div class="studio-history">
+                <button type="button" data-studio-action="undo" aria-label="Отменить (Ctrl+Z)" title="Отменить (Ctrl+Z)" disabled><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2"/></svg></button>
+                <button type="button" data-studio-action="redo" aria-label="Повторить (Ctrl+Y)" title="Повторить (Ctrl+Y)" disabled><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l6 6-6 6m5-6H10a6 6 0 0 0-6 6v2"/></svg></button>
+              </div>
+              <button type="button" data-studio-action="reset" aria-label="Вернуть исходный ракурс" title="Вернуть исходный ракурс" ><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></svg></button>
+              <button type="button" data-studio-action="fullscreen" aria-label="На весь экран" title="На весь экран" id="btnPlannerFullscreen" aria-pressed="false"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button>
+            </div>
+            <div class="tab-content preview-content">
+              <div class="scene-pane" id="room3dPane">
+                <div class="viewer-3d" id="room3d">
+                  <span class="viewer-badge"></span>
+                  <button class="btn btn-primary viewer-detach d-none" type="button" data-selected-object-action="detach" disabled>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M8 5H5a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h3m8-14h3a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-3M12 3v3m0 5v2m0 5v3"/>
+                    </svg>
+                    Отсоединить
+                  </button>
+                </div>
+                <div class="studio-stats"><strong id="studioArea"></strong><span id="studioSize"></span></div>
+                <div class="studio-zoom">
+                  <button type="button" data-studio-action="out" aria-label="Отдалить" title="Отдалить" ><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg></button>
+                  <button type="button" data-studio-action="in" aria-label="Приблизить" title="Приблизить" ><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+                </div>
+                <button type="button" class="studio-add" data-open-furniture><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg> Добавить мебель</button>
+                <details id="directDragHint" class="studio-help">
+                  <summary aria-label="Управление сценой" title="Управление сценой">?</summary>
+                  <p>Тяните за фон, чтобы вращать комнату, или за предмет, чтобы его переместить. Для сдвига камеры тяните с Shift, для масштаба крутите колесо с Alt. На телефоне двигайте сцену двумя пальцами и разводите их для увеличения.</p>
+                </details>
               </div>
               <div class="tab-pane fade" id="bomPane" role="tabpanel"><div id="bomList" class="detail-list"></div></div>
             </div>
@@ -417,7 +424,7 @@
         </div>
         <section class="planner-estimate" id="costPane" aria-labelledby="projectCostTitle">
           <div class="planner-estimate-heading">
-            <div><div class="eyebrow">Ваш бюджет</div><h2 id="projectCostTitle">Стоимость проекта</h2><p>Расчёт обновляется после изменения мебели. Выберите комплектацию и настройте комплектующие.</p></div>
+            <div><div class="eyebrow">Расчёт</div><h2 id="projectCostTitle">Стоимость проекта</h2><p>Стоимость обновляется при изменении состава мебели.</p></div>
             <button class="btn btn-secondary" id="btnEstimateCost" type="button">Пересчитать стоимость</button>
           </div>
           <div id="costEstimate" class="cost-panel" aria-busy="false"></div>
@@ -427,6 +434,7 @@
     </section>
 
     <section class="section catalog-section" id="catalog">
+      <div class="interior-window" aria-hidden="true"><img src="/frontend-assets/interiors/bedroom.webp" alt="" /></div>
       <div class="container">
         <div class="section-heading section-heading-split catalog-heading">
           <div>
@@ -820,6 +828,6 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script src="dimensions3d.js?v=20260721-cad-dimensions-v2"></script>
   <script src="textures3d.js?v=20261217-kitchen"></script>
-  <script type="module" src="app.js?v=20261218"></script>
+  <script type="module" src="app.js?v=20261218-2"></script>
 </body>
 </html>

@@ -221,6 +221,7 @@ function applyPlannerSnapshot(snapshot) {
   state.roomFinish = structuredClone(snapshot.roomFinish);
   state.objects3d = structuredClone(snapshot.objects3d);
   state.selected3dObjectId = snapshot.selected3dObjectId;
+  syncRoomInputs();
   if (state.three) rebuildRoomGeometry();
   renderObjects3dList(); renderRoomTopView(); renderRoom3D(); renderBom(); syncSelectedObjectControls();
 }
@@ -1966,7 +1967,11 @@ function createDemoObjects() {
 }
 
 function addFurnitureSet() {
+  if (state.objects3d.length && !confirm("Демо-комплект заменит мебель в комнате. Продолжить?")) return;
+  const before = plannerSnapshot();
   createDemoObjects();
+  plannerHistory.record(before, plannerSnapshot(), "demo");
+  showAddedFurniture();
   renderObjects3dList();
   renderRoomTopView();
   renderRoom3D();
@@ -2184,7 +2189,7 @@ function createRoom3DRenderer(width, height) {
   let lastError = null;
   for (const options of attempts) {
     try {
-      const renderer = new THREE.WebGLRenderer(options);
+      const renderer = new THREE.WebGLRenderer({ ...options, alpha: APP_MODE === "user" });
       // On mobile some GPUs fall back to antialias:false; keep DPR high anyway to avoid "pixelated" look.
       const dpr = Math.min(Number(window.devicePixelRatio) || 1, state.objects3d.length > 24 ? 1.25 : 1.6);
       renderer.setPixelRatio(dpr);
@@ -2219,7 +2224,7 @@ function initRoom3D() {
   const width = host.clientWidth || 640;
   const height = Math.max(320, Math.round(host.getBoundingClientRect().height) || 540);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xf3efe8);
+  if (APP_MODE === "admin") scene.background = new THREE.Color(0xf3efe8);
   scene.userData.plannerRoom = true;
 
   // near=20mm keeps close-up zoom usable while avoiding an extreme near/far ratio; far=30000mm
@@ -2331,7 +2336,8 @@ function initRoom3D() {
     state.three.resizeObserver = resizeObserver;
   }
   init3DPointerControls(renderer.domElement);
-  updateOrbitCamera();
+  if (APP_MODE === "user") setStudioView(false);
+  else updateOrbitCamera();
   rebuildRoomGeometry();
   renderRoom3D();
 
@@ -2348,10 +2354,17 @@ function refreshRoom3DLayout() {
   const cssHeight = Math.round(host.getBoundingClientRect().height);
   const height = Math.max(320, immersive ? window.innerHeight : fullscreen ? window.innerHeight - 180 : cssHeight || 540);
   const width = host.clientWidth || 640;
+  const wasWide = camera.aspect >= 1;
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(Number(window.devicePixelRatio) || 1, state.objects3d.length > 24 ? 1.25 : 1.6));
   renderer.setSize(width, height, false);
+  if (APP_MODE === "user" && wasWide && camera.aspect < 1 && !immersive) {
+    // Keep a wide room in frame when a phone is turned upright.
+    const { width: w, length: l } = state.roomConfig;
+    const orbit = state.three.orbit;
+    orbit.radius = Math.min(18000, Math.max(orbit.radius, 1.37 * Math.hypot(w, l) / camera.aspect));
+  }
   updateOrbitCamera();
   requestRoom3DRender();
 }
@@ -2378,6 +2391,12 @@ function updateOrbitCamera() {
   const z = orbit.target.z + orbit.radius * sinPhi * Math.cos(orbit.theta);
   camera.position.set(x, y, z);
   camera.lookAt(orbit.target);
+  const overhead = orbit.phi < .02;
+  if (state.three.overhead !== overhead) {
+    state.three.overhead = overhead;
+    document.querySelector('[data-studio-action="top"]')?.setAttribute("aria-pressed", String(overhead));
+    document.querySelector('[data-studio-action="perspective"]')?.setAttribute("aria-pressed", String(!overhead));
+  }
   updateDynamicWallVisibility();
 }
 
@@ -2474,6 +2493,7 @@ function furnitureAtPointer(event, canvas) {
 
 function select3DObject(id) {
   state.selected3dObjectId = id || null;
+  if (id) goToPlannerStep(3);
   const group = id ? state.three?.objectGroups?.get(id) : null;
   state.three?.dimensionManager?.clear();
   if (group?.userData?.dimensions) state.three?.dimensionManager?.attach(group, group.userData.dimensions);
@@ -2637,7 +2657,14 @@ function init3DPointerControls(canvas) {
     });
   };
 
+  if (APP_MODE === "user") {
+    canvas.tabIndex = 0;
+    canvas.setAttribute("aria-label", "Трёхмерная комната");
+    canvas.addEventListener("pointerleave", () => canvas.blur());
+    canvas.addEventListener("keydown", event => { if (event.key === "Escape") canvas.blur(); });
+  }
   canvas.addEventListener("pointerdown", (event) => {
+    if (APP_MODE === "user" && event.pointerType !== "touch") canvas.focus({ preventScroll: true });
     if (state.transform3d.active) {
       if (event.pointerType !== "touch") return;
       const current = state.transform3d;
@@ -2762,6 +2789,9 @@ function init3DPointerControls(canvas) {
     "wheel",
     (event) => {
       if (!state.three) return;
+      // Let the page scroll until the user deliberately engages the canvas.
+      if (APP_MODE === "user" && !isSceneImmersive() && !event.altKey && !event.ctrlKey &&
+          !event.shiftKey && document.activeElement !== canvas) return;
       event.preventDefault();
       const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
       const dx = event.deltaX * factor;
@@ -2796,6 +2826,10 @@ function resolveRoomSurfaceMaterial(textureKey, fallbackType, fallbackVariant, f
 function rebuildRoomGeometry() {
   if (!state.three) return;
   const { roomGroup } = state.three;
+  roomGroup.traverse(node => {
+    node.geometry?.dispose();
+    if (node.userData.trim) node.material.dispose();
+  });
   roomGroup.clear();
 
   const { width, length, height } = state.roomConfig;
@@ -2848,6 +2882,19 @@ function rebuildRoomGeometry() {
     surface.position.copy(position);
     surface.receiveShadow = true;
     wall.add(surface);
+    if (APP_MODE === "user") {
+      // Attach skirting to the wall so both disappear on the camera side.
+      const alongX = name === "wall-back" || name === "wall-front";
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(alongX ? width : 12, 82, alongX ? 12 : length),
+        new THREE.MeshStandardMaterial({ color: 0xd9d1c5, roughness: .8 })
+      );
+      strip.position.set(Math.sign(position.x) * width / 2 - Math.sign(position.x) * 6,
+        41, Math.sign(position.z) * length / 2 - Math.sign(position.z) * 6);
+      strip.receiveShadow = true;
+      strip.userData.trim = true;
+      wall.add(strip);
+    }
     roomGroup.add(wall);
     return wall;
   };
@@ -3270,6 +3317,7 @@ function applyRoomSize() {
   renderRoomTopView();
   renderRoom3D();
   plannerHistory.record(before, plannerSnapshot(), "room-size");
+  updatePlannerProgress();
   toast("Размеры комнаты применены");
 }
 
@@ -3391,6 +3439,7 @@ function addObject3DFromForm() {
   state.objects3d.push(item);
   state.selected3dObjectId = item.id;
   plannerHistory.record(before, plannerSnapshot(), "add");
+  showAddedFurniture();
   renderObjects3dList();
   renderRoomTopView();
   renderRoom3D();
@@ -3622,10 +3671,10 @@ function renderTierCards(tiers) {
     const title = tierTitle(tier.key);
     return `<div class="col-md-4">
       <div class="p-3 border rounded h-100 bg-white ${active} ${selectable ? "tier-select-card" : ""}"
-        ${selectable ? `data-tier-select="${tier.key}" role="button" tabindex="0" style="cursor:pointer"` : ""}>
+        ${selectable ? `data-tier-select="${tier.key}" role="button" aria-pressed="${tier.key === selected}" tabindex="0" style="cursor:pointer"` : ""}>
         <div class="d-flex justify-content-between align-items-center mb-2">
           <span class="fw-semibold">${escapeHtml(title)}</span>
-          <span class="badge ${meta.badge}">${escapeHtml(title)}</span>
+          ${selectable ? '<span class="tier-radio" aria-hidden="true"></span>' : `<span class="badge ${meta.badge}">${escapeHtml(title)}</span>`}
         </div>
         <div class="cost-highlight" data-tier-price="${tier.key}">${money(tiers[tier.key])}</div>
         <div class="small text-muted mt-1">${meta.hint}</div>
@@ -3693,18 +3742,18 @@ function renderCostEstimate(bom = null) {
   const host = document.getElementById("costEstimate");
   if (!host) return;
   const data = bom || buildBomFromObjects();
+  const price = document.getElementById("studioPrice");
+  if (price && !data.parts.length) price.textContent = "";
   window.clearTimeout(costQuoteTimer);
   const input = cuttingQuoteInput(data);
   const generation = costQuotes.begin(input?.key || "empty");
   host.setAttribute("aria-busy", "false");
   if (!data.parts.length && !state.objects3d.length) {
     host.innerHTML = `<div class="estimate-empty"><div><span class="estimate-empty-icon">₽</span><h3>Расчёт появится здесь</h3><p class="estimate-note">Добавьте хотя бы один предмет мебели, чтобы увидеть ориентировочную стоимость.</p><button class="btn btn-secondary" type="button" data-open-furniture>Добавить мебель</button></div></div>`;
-    host.querySelector("[data-open-furniture]")?.addEventListener("click", () => document.getElementById("btnOpenObjectPicker")?.click());
     return;
   }
   if (!data.parts.length) {
     host.innerHTML = `<div class="estimate-empty"><div><span class="estimate-empty-icon">₽</span><h3>Мебель для расчёта не выбрана</h3><p class="estimate-note">Техника и декор не входят в расчёт изготовления. Добавьте корпусную мебель, чтобы получить ориентир.</p><button class="btn btn-secondary" type="button" data-open-furniture>Добавить мебель</button></div></div>`;
-    host.querySelector("[data-open-furniture]")?.addEventListener("click", () => document.getElementById("btnOpenObjectPicker")?.click());
     return;
   }
   paintCostEstimate(host, data, costQuotes.get(input.key));
@@ -3726,6 +3775,8 @@ function paintCostEstimate(host, data, cutting) {
     : "Предварительно по площади деталей, затем уточняется раскроем";
   if (APP_MODE !== "admin") {
     const selectedTotal = tiers[state.selectedTier] || tiers.comfort;
+    const price = document.getElementById("studioPrice");
+    if (price) price.textContent = "от " + money(selectedTotal);
     host.innerHTML = `
       <div class="estimate-card">
         <div class="estimate-kicker">Ориентировочная стоимость</div>
@@ -3735,10 +3786,11 @@ function paintCostEstimate(host, data, cutting) {
       </div>
       <div class="mt-3 mb-2 small text-muted">Выберите комплектацию:</div>
       ${renderTierCards(tiers)}
-      <div class="small text-muted mt-3">Цена рассчитана по четырём вариантам из таблицы и количествам, полученным из 3D-проекта.</div>`;
+      <div class="small text-muted mt-3">Цены учитывают размеры и количество предметов в комнате.</div>`;
 
     bindTierCardSelection(host);
     host.querySelector("[data-exact-quote]")?.addEventListener("click", () => {
+      goToPlannerStep(4);
       const contact = document.getElementById("customerName");
       contact?.scrollIntoView({ behavior: "smooth", block: "center" });
       window.setTimeout(() => contact?.focus(), 300);
@@ -4373,6 +4425,8 @@ function init3DTransformControls() {
       if (button.dataset.selectedObjectAction === "remove-appliance") {
         item.embeddedAppliance = null;
         plannerHistory.record(before, plannerSnapshot(), "remove-embedded-appliance");
+        renderObjects3dList();
+        renderBom();
         renderRoom3D();
         syncSelectedObjectControls();
         toast("Встроенная техника удалена из модуля");
@@ -4404,7 +4458,7 @@ function renderObjects3dList() {
   if (!host || APP_MODE === "admin") return;
   updatePlannerProgress();
   if (!state.objects3d.length) {
-    host.innerHTML = `<div class="text-muted">Объектов в комнате пока нет.</div>`;
+    host.innerHTML = `<p class="mb-0">Добавьте мебель, чтобы выбрать предмет, изменить его положение или повернуть.</p>`;
     syncSelectedObjectControls();
     return;
   }
@@ -4419,9 +4473,18 @@ function renderObjects3dList() {
   host.querySelectorAll("[data-delete-object]").forEach((button) => {
     button.addEventListener("click", (event) => { event.stopPropagation(); removeObject3D(button.dataset.deleteObject); });
   });
-  host.querySelectorAll("[data-select-object]").forEach((row) => row.addEventListener("click", () => {
-    select3DObject(row.dataset.selectObject); renderRoom3D();
-  }));
+  host.querySelectorAll("[data-select-object]").forEach(row => {
+    row.addEventListener("click", () => {
+      select3DObject(row.dataset.selectObject);
+      renderRoom3D();
+    });
+    row.addEventListener("keydown", event => {
+      if (event.target !== row || !["Enter", " "].includes(event.key)) return;
+      event.preventDefault();
+      row.click();
+      host.querySelector(".border-primary")?.focus({ preventScroll: true });
+    });
+  });
   syncSelectedObjectControls();
 }
 
@@ -6258,12 +6321,8 @@ async function loadPlannerProject(projectId) {
     }
   }
 
-  const roomWidth = document.getElementById("roomWidth");
-  const roomLength = document.getElementById("roomLength");
-  const roomHeight = document.getElementById("roomHeight");
-  if (roomWidth) roomWidth.value = state.roomConfig.width;
-  if (roomLength) roomLength.value = state.roomConfig.length;
-  if (roomHeight) roomHeight.value = state.roomConfig.height;
+  syncRoomInputs();
+  if (APP_MODE === "user") goToPlannerStep(3);
 
   if (state.three) rebuildRoomGeometry();
   renderObjects3dList();
@@ -7123,47 +7182,102 @@ function bindClick(id, handler) {
   });
 }
 
+function syncRoomInputs() {
+  const { width, length, height } = state.roomConfig;
+  const finish = state.roomFinish;
+  for (const [id, value] of Object.entries({
+    roomWidth: width, roomLength: length, roomHeight: height,
+    roomFloorTexture: finish.floorTexture, roomWallTexture: finish.wallTexture,
+    roomFloorColor: finish.floorColor, roomWallColor: finish.wallColor,
+  })) {
+    const input = document.getElementById(id);
+    if (input && value != null) input.value = value;
+  }
+  const custom = document.getElementById("roomUseCustomColors");
+  if (custom) {
+    custom.checked = !!finish.useCustomColors;
+    document.getElementById("roomFloorColor").disabled = !custom.checked;
+    document.getElementById("roomWallColor").disabled = !custom.checked;
+  }
+}
+
 function updatePlannerProgress() {
   const host = document.getElementById("plannerProgress");
   if (!host) return;
-  const validRoom = state.roomConfig.width >= 2000 && state.roomConfig.length >= 2000;
-  const hasObjects = state.objects3d.length > 0;
-  const maxStep = state.projectId ? 4 : hasObjects ? 4 : validRoom ? 2 : 1;
-  if (state.projectId) state.plannerStep = 4;
-  else if (hasObjects && state.plannerStep < 3) state.plannerStep = 3;
-  else if (validRoom && state.plannerStep < 2) state.plannerStep = 2;
-  if (state.plannerStep > maxStep) state.plannerStep = maxStep;
-  host.querySelectorAll("[data-planner-step]").forEach((button) => {
-    const step = Number(button.dataset.plannerStep);
-    button.disabled = step > maxStep;
-    button.classList.toggle("active", step === state.plannerStep);
-    button.classList.toggle("completed", step < state.plannerStep || (step === 4 && Boolean(state.projectId)));
-    button.setAttribute("aria-current", step === state.plannerStep ? "step" : "false");
-  });
+  const { width, length, height } = state.roomConfig;
+  const fmt = n => n.toLocaleString("ru-RU", { maximumFractionDigits: 3 });
+  document.getElementById("studioArea").textContent = fmt(width * length / 1e6) + " м²";
+  document.getElementById("studioSize").textContent = [width, length, height].map(n => fmt(n / 1000)).join(" × ") + " м";
+  document.getElementById("studioCount").textContent = state.objects3d.length;
+  document.querySelector('[data-studio-action="undo"]').disabled = !plannerHistory.undoStack.length;
+  document.querySelector('[data-studio-action="redo"]').disabled = !plannerHistory.redoStack.length;
+  for (const button of host.querySelectorAll("[data-planner-step]")) {
+    const active = Number(button.dataset.plannerStep) === state.plannerStep;
+    button.setAttribute("aria-pressed", String(active));
+    document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
+  }
 }
 
 function goToPlannerStep(step) {
   state.plannerStep = step;
   updatePlannerProgress();
-  if (step === 1) document.getElementById("roomWidth")?.focus();
-  if (step === 2) document.getElementById("btnOpenObjectPicker")?.focus();
-  if (step === 3) {
-    document.getElementById("room3dPane")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    ensureRoom3D();
+}
+
+function showAddedFurniture() {
+  goToPlannerStep(3);
+  if (matchMedia("(max-width: 900px)").matches) {
+    document.querySelector(".planner-preview")?.scrollIntoView({ block: "start" });
   }
-  if (step === 4) document.getElementById("projectName")?.focus();
+}
+
+function setStudioView(top) {
+  if (!state.three) ensureRoom3D();
+  if (!state.three) return;
+  const { orbit, camera } = state.three;
+  const { width, length, height } = state.roomConfig;
+  orbit.theta = top ? 0 : .78;
+  orbit.phi = top ? .001 : 1.03;
+  orbit.target.set(0, top ? 0 : height * .30, 0);
+  // Fit the projected width of the diagonal as well as the vertical extent.
+  const diagonal = Math.hypot(width, length);
+  const fit = top ? Math.max(width / camera.aspect, length) * 1.48 + height
+    : Math.max(diagonal * 1.5, diagonal * 1.42 / camera.aspect, height * 2.4);
+  applyOrbitRadius(fit);
 }
 
 function initPlannerProgress() {
-  document.getElementById("plannerProgress")?.querySelectorAll("[data-planner-step]").forEach((button) => {
-    button.addEventListener("click", () => goToPlannerStep(Number(button.dataset.plannerStep)));
+  const workspace = document.querySelector(".storefront .planner-workspace");
+  if (!workspace) return;
+  workspace.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.plannerStep) {
+      goToPlannerStep(Number(button.dataset.plannerStep));
+      if (button.closest(".control-section")) document.getElementById("projectName").focus();
+    }
+    switch (button.dataset.studioAction) {
+      case "undo": plannerHistory.undo(); break;
+      case "redo": plannerHistory.redo(); break;
+      case "top": setStudioView(true); break;
+      case "perspective":
+      case "reset": setStudioView(false); break;
+      case "in": if (state.three) applyOrbitRadius(state.three.orbit.radius / 1.18); break;
+      case "out": if (state.three) applyOrbitRadius(state.three.orbit.radius * 1.18); break;
+    }
+  });
+  document.getElementById("planner").addEventListener("click", event => {
+    if (!event.target.closest("[data-open-furniture]")) return;
+    goToPlannerStep(2);
+    document.getElementById("btnOpenObjectPicker").click();
   });
   updatePlannerProgress();
 }
 
 function initPlannerShortcuts() {
   document.addEventListener("keydown", (event) => {
-    if (document.getElementById("planner")?.hidden) return;
+    const workspace = document.querySelector(".planner-workspace");
+    if (!isSceneImmersive() && (!workspace || workspace.getBoundingClientRect().bottom < 100 ||
+        workspace.getBoundingClientRect().top > innerHeight)) return;
     if (APP_MODE === "admin" || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName || "") || document.querySelector(".modal.show")) return;
     const modifier = event.ctrlKey || event.metaKey;
     if (modifier && event.key.toLowerCase() === "z") { event.preventDefault(); event.shiftKey ? plannerHistory.redo() : plannerHistory.undo(); return; }
@@ -7240,7 +7354,7 @@ function setSceneImmersive(active) {
   document.body.classList.toggle("is-scene-immersive", active);
   chrome.hidden = !active;
   if (enterBtn) {
-    enterBtn.textContent = active ? "× Выйти из полного экрана" : "⛶ На весь экран";
+    enterBtn.setAttribute("aria-label", active ? "Выйти из полного экрана" : "На весь экран");
     enterBtn.setAttribute("aria-pressed", String(active));
   }
   requestAnimationFrame(refreshRoom3DLayout);
@@ -7532,9 +7646,14 @@ function initObjectPickerSearch(modalEl, accordion) {
       const hasMatch = [...section.querySelectorAll("[data-pick-object]")].some((button) => !button.hidden);
       section.hidden = !hasMatch;
       const collapse = section.querySelector(".accordion-collapse");
-      if (query && hasMatch) collapse?.classList.add("show");
+      if (query && hasMatch && collapse) {
+        collapse.classList.add("show");
+        const toggle = section.querySelector(".accordion-button");
+        toggle?.classList.remove("collapsed");
+        toggle?.setAttribute("aria-expanded", "true");
+      }
     });
-    if (count) count.textContent = query ? `Найдено: ${visible}` : `${HARD_FURNITURE_LIBRARY.length} новых видов`;
+    if (count) count.textContent = query ? `Найдено: ${visible}` : `Всего моделей: ${buttons.length}`;
   };
   input.addEventListener("input", update);
   modalEl.querySelector("[data-clear-object-search]")?.addEventListener("click", () => {
@@ -7603,6 +7722,13 @@ function initObjectPicker() {
     if (millingEl) millingEl.checked = false;
 
     syncObjectEditorControls();
+    modalEl.addEventListener("hidden.bs.modal", () => {
+      const panel = document.getElementById("studioPanel2");
+      if (panel) {
+        panel.scrollTop = 0;
+        panel.scrollIntoView({ block: "nearest" });
+      }
+    }, { once: true });
     window.bootstrap?.Modal.getInstance(modalEl)?.hide();
   });
 }
@@ -7636,23 +7762,26 @@ function initRoomFinishControls() {
     wallColorEl.disabled = !useCustomEl.checked;
   };
 
-  const apply = () => {
+  let startColor;
+  const apply = (event) => {
+    const before = startColor || plannerSnapshot();
     state.roomFinish.floorTexture = floorTextureEl.value || "wood_oak";
     state.roomFinish.wallTexture = wallTextureEl.value || "wall_default";
     state.roomFinish.useCustomColors = !!useCustomEl.checked;
     state.roomFinish.floorColor = normalizeColorHex(floorColorEl.value) || "#E9DCCB";
     state.roomFinish.wallColor = normalizeColorHex(wallColorEl.value) || "#FAF7F2";
+    if (event?.type === "input") startColor = before;
+    else {
+      startColor = null;
+      plannerHistory.record(before, plannerSnapshot(), "surface");
+      updatePlannerProgress();
+    }
     if (state.three) rebuildRoomGeometry();
     if (document.getElementById("roomPlan")) renderRoomTopView();
     renderRoom3D();
   };
 
-  floorTextureEl.value = state.roomFinish.floorTexture || "wood_oak";
-  wallTextureEl.value = state.roomFinish.wallTexture || "wall_default";
-  useCustomEl.checked = !!state.roomFinish.useCustomColors;
-  floorColorEl.value = state.roomFinish.floorColor || "#E9DCCB";
-  wallColorEl.value = state.roomFinish.wallColor || "#FAF7F2";
-  syncInputsEnabled();
+  syncRoomInputs();
 
   useCustomEl.addEventListener("change", () => {
     syncInputsEnabled();
@@ -7660,8 +7789,10 @@ function initRoomFinishControls() {
   });
   floorTextureEl.addEventListener("change", apply);
   wallTextureEl.addEventListener("change", apply);
-  floorColorEl.addEventListener("input", apply);
-  wallColorEl.addEventListener("input", apply);
+  for (const picker of [floorColorEl, wallColorEl]) {
+    picker.addEventListener("input", apply);
+    picker.addEventListener("change", apply);
+  }
 }
 
 async function connectStorefront() {
@@ -7671,6 +7802,7 @@ async function connectStorefront() {
   try {
     await api("GET", "/health");
     await loadPublicPricingConfig();
+    if (APP_MODE === "user" && state.objects3d.length) renderCostEstimate();
     if (APP_MODE === "admin") {
       await autoLogin();
       await bootAdminPanel();
@@ -7699,7 +7831,9 @@ async function boot() {
   initCookieConsent();
   bindClick("retryCatalog", connectStorefront);
   bindClick("themeToggle", toggleTheme);
-  await connectStorefront();
+  // The local editor works while the shop loads pricing and availability.
+  const connection = connectStorefront();
+  if (APP_MODE === "admin") await connection;
   bindClick("btnLogout", logoutCustomer);
   const apiBaseInput = document.getElementById("apiBase");
   if (apiBaseInput) apiBaseInput.value = localStorage.getItem(LS_API) || defaultApiBase();
@@ -7745,6 +7879,7 @@ async function boot() {
   bindClick("btnAddObject3d", () => { addObject3DFromForm(); renderBom(); });
   bindClick("btnCreateRoom", createRoom);
   bindClick("btnAddFurniture", addFurnitureSet);
+  bindClick("studioDemo", addFurnitureSet);
   bindClick("btnGenerateBom", () => { renderBom(); toast("Список деталей обновлён"); });
   bindClick("btnEstimateCost", () => {
     renderBom();
@@ -7804,11 +7939,17 @@ async function boot() {
   renderBom();
   if (APP_MODE !== "admin") {
     const planner = document.getElementById("planner");
-    planner.addEventListener("planner:show", ensureRoom3D);
-    planner.addEventListener("planner:hide", () => {
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        ensureRoom3D();
+      }, { rootMargin: "280px 0px" });
+      observer.observe(planner);
+    } else ensureRoom3D();
+    window.addEventListener("hashchange", () => {
       if (isSceneImmersive()) setSceneImmersive(false);
     });
-    if (!planner.hidden) ensureRoom3D();
   }
   updateAccountButton();
 
