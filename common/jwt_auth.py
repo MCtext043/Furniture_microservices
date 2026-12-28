@@ -154,7 +154,7 @@ def ensure_planner_user(auth: AuthContext = Depends(get_auth_context)) -> AuthCo
     """Room projects for customers and production staff."""
     return _require_roles(
         auth,
-        ("user", "planner:write", "admin"),
+        ("user", "planner:write"),
         "Недостаточно прав для планировщика",
     )
 

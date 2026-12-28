@@ -99,20 +99,16 @@ button, input, select, textarea { font: inherit; }
   background: rgba(42, 38, 33, 0.94);
 }
 .navbar-brand { display: inline-flex; align-items: center; gap: 0.7rem; color: var(--color-text); font-weight: 800; letter-spacing: -0.025em; text-decoration: none; }
-.brand-mark {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border-radius: 0 !important;
-  clip-path: path("M 16,0 C 23,2 28,4 32,1 C 32,8 30,17 26,23 C 22,29 18,31 16,32 C 14,31 10,29 6,23 C 2,17 0,8 0,1 C 4,4 9,2 16,0 Z") !important;
-  transform: scale(calc(2rem / 32px));
-  transform-origin: top left;
-  background: var(--gradient-primary);
-  color: white;
-  font-family: "Prata", Georgia, serif;
-  font-size: 0.9rem;
-  filter: drop-shadow(0 5px 14px rgba(212, 162, 58, 0.30));
+.brand-emblem {
+  display: block;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(30, 22, 12, 0.12));
+}
+@media (max-width: 767.98px) {
+  .navbar .brand-emblem { width: 44px; height: 44px; }
 }
 .navbar .nav-link { position: relative; padding: 0.65rem 0.8rem !important; color: #6b5f4a; font-size: 0.88rem; font-weight: 600; }
 [data-theme="dark"] .navbar .nav-link { color: #c0b69e; }
@@ -169,6 +165,20 @@ html { scroll-padding-top: 5.5rem; }
   color: #1f1a13;
 }
 .btn-secondary:hover, .btn-secondary:focus, .btn-outline-primary:hover, .btn-outline-primary:focus { border-color: var(--color-secondary-hover); background: var(--color-secondary-hover); color: #1f1a13; }
+.btn-outline-dark {
+  --bs-btn-color: var(--color-text);
+  --bs-btn-border-color: var(--color-border-strong);
+  --bs-btn-hover-color: var(--color-text);
+  --bs-btn-hover-bg: var(--color-surface-soft);
+  --bs-btn-hover-border-color: var(--color-text);
+  --bs-btn-active-color: var(--color-text);
+  --bs-btn-active-bg: var(--color-surface-soft);
+  --bs-btn-active-border-color: var(--color-text);
+  --bs-btn-disabled-color: var(--color-muted);
+  --bs-btn-disabled-border-color: var(--color-border);
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+}
 .btn-quiet, .btn-outline-secondary, .btn-outline-light { border-color: var(--color-border); background: transparent; color: var(--color-brown); box-shadow: none; }
 [data-theme="dark"] .btn-quiet,
 [data-theme="dark"] .btn-outline-secondary,
@@ -656,6 +666,18 @@ html { scroll-padding-top: 5.5rem; }
 .toast { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: var(--shadow-md); }
 [data-theme="dark"] .toast { background: var(--color-surface); color: var(--color-text); }
 .alert { border-radius: var(--radius-md); font-size: 0.82rem; color: var(--color-text); }
+
+.contract-deadline { color: var(--color-text); }
+.contract-deadline .alert-success {
+  --bs-alert-bg: color-mix(in srgb, var(--color-success) 14%, var(--color-surface));
+  --bs-alert-border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-surface));
+}
+.contract-deadline .alert-warning {
+  --bs-alert-bg: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --bs-alert-border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-surface));
+}
+.contract-deadline .text-danger { color: var(--color-danger) !important; }
+.contract-deadline .text-muted { color: var(--color-muted) !important; }
 
 /* Existing admin and production views inherit the same tokens without changing behavior. */
 .hero-admin { min-height: 280px; border-radius: 0 0 var(--radius-lg) var(--radius-lg); background: linear-gradient(125deg, #2e2925, #644534); }

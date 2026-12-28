@@ -119,6 +119,8 @@ class DeliverySettingsUpdate(BaseModel):
 
 
 class PricingVariantSettings(BaseModel):
+    description: str | None = Field(default=None, max_length=1000)
+    specs: list[str] | None = Field(default=None, max_length=30)
     key: str = Field(pattern=r"^[a-z][a-z0-9_]{1,31}$")
     title: str = Field(min_length=2, max_length=120)
     coefficient: float = Field(gt=0, le=20)

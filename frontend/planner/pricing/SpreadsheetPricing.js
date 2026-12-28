@@ -14,32 +14,47 @@ export const DEFAULT_SPREADSHEET_PRICING = Object.freeze({
 });
 
 const QUANTITY_KEYS = ["facade1M2", "facade2M2", "facade3M2", "hinges", "guides", "countertop", "backsplash"];
+const PRICE_ITEMS = [
+  ["facade1M2", "facade1", "Фасад 1", "м²"],
+  ["facade2M2", "facade2", "Фасад 2", "м²"],
+  ["facade3M2", "facade3", "Фасад 3", "м²"],
+  ["hinges", "hinges", "Петли", "шт."],
+  ["guides", "guides", "Направляющие", "шт."],
+  ["countertop", "countertop", "Столешница", "м"],
+  ["backsplash", "backsplash", "Фартук", "м"],
+];
 
 function number(value) {
   const result = Number(value);
   return Number.isFinite(result) && result > 0 ? result : 0;
 }
 
-export function estimateSpreadsheetPrices({ procurementCost = 0, quantities = {}, config = DEFAULT_SPREADSHEET_PRICING }) {
+export function explainSpreadsheetPrice({ procurementCost = 0, quantities = {}, config = DEFAULT_SPREADSHEET_PRICING, tierKey = "standard" } = {}) {
+  const tier = config.tiers.find((item) => item.key === tierKey);
+  if (!tier) throw new Error(`Неизвестная комплектация: ${tierKey}`);
   const normalizedQuantities = Object.fromEntries(QUANTITY_KEYS.map((key) => [key, number(quantities[key])]));
   const procurement = number(procurementCost);
+  const lines = PRICE_ITEMS.map(([quantityKey, key, label, unit]) => {
+    const quantity = normalizedQuantities[quantityKey];
+    const unitPrice = number(tier.prices[key]);
+    return { key, label, unit, quantity, unitPrice, total: quantity * unitPrice };
+  });
+  const assemblyCost = lines.reduce((sum, line) => sum + line.total, 0);
+  const primeCost = procurement + assemblyCost;
+  const coefficient = number(tier.coefficient);
+  const markedUpCost = primeCost * coefficient;
+  const packaging = number(config.packaging ?? config.packaging_cost);
+  const delivery = number(config.delivery ?? config.delivery_cost);
+  const beforeTax = markedUpCost + packaging + delivery;
+  const taxCoefficient = number(tier.taxCoefficient ?? tier.tax_coefficient ?? config.taxCoefficient ?? config.tax_coefficient ?? 1);
+  const price = Math.round(beforeTax * taxCoefficient * 100) / 100;
+  return { key: tier.key, title: tier.title, procurementCost: procurement, lines, assemblyCost, primeCost, coefficient, markedUpCost, packaging, delivery, beforeTax, taxCoefficient, taxAmount: beforeTax * (taxCoefficient - 1), price };
+}
+
+export function estimateSpreadsheetPrices({ procurementCost = 0, quantities = {}, config = DEFAULT_SPREADSHEET_PRICING }) {
   return config.tiers.map((tier) => {
-    const p = tier.prices;
-    const assemblyCost =
-      normalizedQuantities.facade1M2 * number(p.facade1) +
-      normalizedQuantities.facade2M2 * number(p.facade2) +
-      normalizedQuantities.facade3M2 * number(p.facade3) +
-      normalizedQuantities.hinges * number(p.hinges) +
-      normalizedQuantities.guides * number(p.guides) +
-      normalizedQuantities.countertop * number(p.countertop) +
-      normalizedQuantities.backsplash * number(p.backsplash);
-    const primeCost = procurement + assemblyCost;
-    const tierTax = tier.taxCoefficient ?? tier.tax_coefficient;
-    const configTax = config.taxCoefficient ?? config.tax_coefficient;
-    const packaging = config.packaging ?? config.packaging_cost;
-    const delivery = config.delivery ?? config.delivery_cost;
-    const price = (primeCost * number(tier.coefficient) + number(packaging) + number(delivery)) * number(tierTax ?? configTax ?? 1);
-    return { key: tier.key, title: tier.title, assemblyCost, primeCost, price: Math.round(price * 100) / 100 };
+    const { key, title, assemblyCost, primeCost, price } = explainSpreadsheetPrice({ procurementCost, quantities, config, tierKey: tier.key });
+    return { key, title, assemblyCost, primeCost, price };
   });
 }
 

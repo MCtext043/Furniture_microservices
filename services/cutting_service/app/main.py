@@ -113,13 +113,13 @@ def _job_out(job: CuttingJob) -> CuttingJobOut:
     )
 
 
-@app.get("/jobs", response_model=list[CuttingJobOut])
+@app.get("/jobs", response_model=list[CuttingJobOut], dependencies=[Depends(ensure_cutting_runner)])
 def list_jobs(session: Session = Depends(get_session)) -> list[CuttingJobOut]:
     rows = list(session.scalars(select(CuttingJob).order_by(CuttingJob.id.desc()).limit(100)))
     return [_job_out(row) for row in rows]
 
 
-@app.get("/jobs/{job_id}", response_model=CuttingJobDetail)
+@app.get("/jobs/{job_id}", response_model=CuttingJobDetail, dependencies=[Depends(ensure_cutting_runner)])
 def get_job(job_id: int, session: Session = Depends(get_session)) -> CuttingJobDetail:
     job = session.get(CuttingJob, job_id)
     if not job:

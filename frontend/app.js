@@ -21,14 +21,20 @@ import { clampPlacementToRoom } from "/planner-modules/interaction/Transform3D.j
 import { HARD_FURNITURE_CATEGORIES, HARD_FURNITURE_LIBRARY, cornerSide, isWallMounted, overallHeight } from "/planner-modules/catalog/HardFurnitureCatalog.js";
 import { moveOnWall, placeOnWall, wallFor } from "/planner-modules/interaction/WallPlacement.js";
 import { CostQuoteController } from "/planner-modules/pricing/CostQuoteController.js";
-import { DEFAULT_SPREADSHEET_PRICING, estimateSpreadsheetPrices, quantitiesFromScene } from "/planner-modules/pricing/SpreadsheetPricing.js";
+import { DEFAULT_SPREADSHEET_PRICING, estimateSpreadsheetPrices, explainSpreadsheetPrice, quantitiesFromScene } from "/planner-modules/pricing/SpreadsheetPricing.js?v=20261217-pricing-report";
+import { boardPartsFromBom, estimateMaterialCosts } from "/planner-modules/pricing/MaterialPricing.js?v=20261217-material-cost";
 import { catalogThumbnailSvg } from "/planner-modules/catalog/CatalogThumbnail.js";
+import { tierDescription } from "/planner-modules/pricing/TierDescription.js";
 import { crmMediaType, crmStatusLabel } from "./crm/orderPresentation.js";
+import { selectedOrderPrice } from "./crm/orderPrice.js";
+import { bindDeadlineCalculator } from "./crm/deadlineCalculator.js";
+import { canEnterStaffPanel, staffSections, applyStaffSections } from "./crm/staffAccess.js?v=section-rbac";
 
 const furnitureRegistry = registerBuiltInFurniture(new FurnitureRegistry());
 let furnitureThumbnailRenderer = null;
 let refreshFinishPickers = () => {};
 const APP_MODE = window.APP_MODE || "user";
+if (APP_MODE === "admin") applyStaffSections(document, []);
 const LS_API = "furniture_gateway_url";
 const LS_TOKEN = "furniture_jwt";
 const LS_CUSTOMER = "furniture_customer_name";
@@ -47,6 +53,7 @@ const state = {
   pricingConfig: null,
   deliveryAddress: "",
   projectId: null,
+  loadedProject: null,
   sceneRevision: 0,
   three: null,
   cuttingParts: [],
@@ -347,11 +354,11 @@ function canRunCutting() {
 }
 
 function canEditCrmOrders() {
-  return hasRole("crm:orders:write") || hasRole("catalog:write");
+  return hasRole("crm:orders:write");
 }
 
 function canChangeCrmStatus() {
-  return hasRole("crm:orders:status") || hasRole("catalog:write");
+  return hasRole("crm:orders:status");
 }
 
 function canDeleteCrmOrders() {
@@ -359,19 +366,11 @@ function canDeleteCrmOrders() {
 }
 
 function canEditCrmDicts() {
-  return hasRole("crm:dicts:write") || hasRole("catalog:write");
+  return hasRole("crm:dicts:write");
 }
 
 function canAccessAdminPanel() {
-  return isAdmin() && (
-    canManageCatalog()
-    || canRunCutting()
-    || canEditCrmOrders()
-    || canChangeCrmStatus()
-    || hasRole("planner:write")
-    || hasRole("assets:write")
-    || isSuperAdmin()
-  );
+  return canEnterStaffPanel(state.roles);
 }
 
 function cartUserId() {
@@ -856,11 +855,11 @@ async function loginCustomer() {
     setToken(data.access_token);
     setCustomerName(username);
     await refreshAuth();
-    if (APP_MODE === "admin" && !canManageCatalog() && !canRunCutting()) {
+    if (APP_MODE === "admin" && !canAccessAdminPanel()) {
       setToken("");
       setCustomerName("");
       state.roles = [];
-      toast("Нет прав администратора. Используйте учётную запись admin.", false);
+      toast("Эта учётная запись не является сотрудником. Попросите администратора создать доступ в разделе «Администраторы».", false);
       return;
     }
     toast(`Добро пожаловать, ${username}`);
@@ -1496,6 +1495,7 @@ function pricingConfigForForm(config) {
     tiers: (source.tiers || DEFAULT_SPREADSHEET_PRICING.tiers).map((tier) => ({
       key: tier.key,
       title: tier.title || tier.key,
+      ...tierDescription(tier, { description: ({ standard: "Базовые материалы и фурнитура", comfort: "Улучшенные фасады и направляющие", premium: "Премиум фурнитура и отделка", luxury: "Эмаль и премиальная фурнитура" })[tier.key] || "", specs: TIER_MATERIAL_PROFILES[tier.key]?.specs || [] }),
       coefficient: Number(tier.coefficient ?? 2),
       tax_coefficient: Number(tier.tax_coefficient ?? tier.taxCoefficient ?? 1.02),
       prices: {
@@ -1527,7 +1527,8 @@ function renderPricingSettingsForm(config) {
     </div>
     <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Вариант</th><th>Множитель</th><th>Коэфф. 1,02</th>${Object.values(labels).map((label) => `<th class="small">${label}</th>`).join("")}</tr></thead><tbody>
       ${normalized.tiers.map((tier) => `<tr data-pricing-tier="${escapeHtml(tier.key)}"><td><input class="form-control form-control-sm" data-pricing-field="title" value="${escapeHtml(tier.title)}"></td><td><input class="form-control form-control-sm" type="number" min="0" step="0.01" data-pricing-field="coefficient" value="${tier.coefficient}"></td><td><input class="form-control form-control-sm" type="number" min="0" step="0.01" data-pricing-field="tax_coefficient" value="${tier.tax_coefficient}"></td>${Object.keys(labels).map((key) => `<td><input class="form-control form-control-sm" type="number" min="0" step="0.01" data-pricing-price="${key}" value="${tier.prices[key]}"></td>`).join("")}</tr>`).join("")}
-    </tbody></table></div>`;
+    </tbody></table></div>
+    <div class="row g-3 mt-2">${normalized.tiers.map((tier) => `<div class="col-md-6"><h3 class="h6">${escapeHtml(tier.title)}</h3><label class="form-label small">Описание<input class="form-control" maxlength="1000" data-tier-description="${escapeHtml(tier.key)}" value="${escapeHtml(tier.description)}"></label><label class="form-label small d-block">Состав комплектации (один пункт на строку)<textarea class="form-control" rows="5" data-tier-specs="${escapeHtml(tier.key)}">${escapeHtml(tier.specs.join("\n"))}</textarea></label></div>`).join("")}</div>`;
 }
 
 function readPricingSettingsForm() {
@@ -1537,6 +1538,14 @@ function readPricingSettingsForm() {
     const prices = {};
     row.querySelectorAll("[data-pricing-price]").forEach((input) => { prices[input.dataset.pricingPrice] = Number(input.value); });
     config.tiers.push({ key: row.dataset.pricingTier, title: row.querySelector('[data-pricing-field="title"]')?.value.trim() || row.dataset.pricingTier, coefficient: Number(row.querySelector('[data-pricing-field="coefficient"]')?.value), tax_coefficient: Number(row.querySelector('[data-pricing-field="tax_coefficient"]')?.value), prices });
+  });
+  host?.querySelectorAll("[data-tier-description]").forEach((input) => {
+    const tier = config.tiers.find((item) => item.key === input.dataset.tierDescription);
+    if (tier) tier.description = input.value;
+  });
+  host?.querySelectorAll("[data-tier-specs]").forEach((input) => {
+    const tier = config.tiers.find((item) => item.key === input.dataset.tierSpecs);
+    if (tier) tier.specs = input.value.split("\n").map((line) => line.trim()).filter(Boolean);
   });
   return config;
 }
@@ -3464,7 +3473,7 @@ function buildBomFromObjects() {
     if (existing) {
       existing.quantity += quantity;
     } else {
-      parts.push({ key, name, width, height, quantity, cost_multiplier: multiplier, role, milling });
+      parts.push({ key, name, width, height, quantity, cost_multiplier: multiplier, role, milling, edgeBanding: options.edgeBanding ?? { front: 2 } });
     }
   };
 
@@ -3480,6 +3489,7 @@ function buildBomFromObjects() {
         costMultiplier: part.role === "facade" ? facadeMultiplier : 1,
         role: part.role,
         milling: part.role === "facade" && Boolean(item.milling),
+        edgeBanding: part.edgeBanding,
       }));
       assembly.push(...(production.assembly || []).map((step) => `${item.name}: ${step}`));
       continue;
@@ -3493,7 +3503,7 @@ function buildBomFromObjects() {
       if (["wardrobe", "wardrobe_sliding", "wardrobe_corner"].includes(item.type)) pushPart("Фасад дверцы", Math.round(w / 2), h, 2, { costMultiplier: facadeMultiplier, role: "facade", milling: Boolean(item.milling) });
       assembly.push(`Собрать корпус "${item.name}": стяжки 8 шт, конфирматы 16 шт, петли 4 шт`);
     } else if (item.type === "table") {
-      pushPart("Столешница", w, d, 1);
+      pushPart("Столешница", w, d, 1, { role: "countertop" });
       pushPart("Опора", 80, h - 40, 4);
       assembly.push(`Собрать стол "${item.name}": болты 8 шт, шайбы 8 шт`);
     } else if (item.type === "cabinet" || item.type === "bath_vanity") {
@@ -3501,7 +3511,7 @@ function buildBomFromObjects() {
       pushPart("Крышка/дно", w, d, 2);
       pushPart("Фасад", w, h, 1, { costMultiplier: facadeMultiplier, role: "facade", milling: Boolean(item.milling) });
       if (item.countertopType) {
-        pushPart("Столешница", w, d, 1);
+        pushPart("Столешница", w, d, 1, { role: "countertop" });
       }
       assembly.push(`Собрать тумбу "${item.name}": направляющие 2 шт, ручка 1 шт`);
     } else if (item.type === "sofa" || item.type === "armchair" || item.type === "chair") {
@@ -3545,38 +3555,25 @@ const EDGE_PRICE_M = 180;
 const RETAIL_MULTIPLIER = 2.2;
 
 function edgeMetersFromBom(bom) {
-  let meters = 0;
-  for (const part of bom.parts || []) {
-    const mult = Number(part.cost_multiplier) || 1;
-    meters += (((part.width + part.height) * 2 * part.quantity) / 1000) * mult;
-  }
-  return meters;
+  return estimateMaterialCosts({ parts: bom.parts }).edgeMeters;
 }
 
 function estimateProjectCost(bom, cutting = null) {
   const sheetW = Number(cutting?.sheet_width) || Number(document.getElementById("sheetW")?.value) || 2800;
   const sheetH = Number(cutting?.sheet_height) || Number(document.getElementById("sheetH")?.value) || 2070;
-  let materialCost = 0;
-  let edgeCost = 0;
-  for (const part of bom.parts) {
-    const mult = Number(part.cost_multiplier) || 1;
-    const areaM2 = (part.width * part.height * part.quantity) / 1_000_000;
-    materialCost += areaM2 * LDSP_PRICE_M2 * mult;
-    edgeCost += (((part.width + part.height) * 2 * part.quantity) / 1000) * EDGE_PRICE_M * mult;
-  }
-  const sheets = Number(cutting?.total_sheets) || 0;
-  if (sheets > 0) {
-    materialCost = sheets * ((sheetW * sheetH) / 1_000_000) * LDSP_PRICE_M2;
-  }
-  const procurementCost = Math.round(materialCost + edgeCost);
+  const { materialCost, edgeCost, procurementCost, sheets, fromCutting, boardAreaM2 } = estimateMaterialCosts({
+    parts: bom.parts, cutting, sheetWidth: sheetW, sheetHeight: sheetH,
+    boardPricePerM2: LDSP_PRICE_M2, edgePricePerM: EDGE_PRICE_M,
+  });
   const total = Math.round(procurementCost * RETAIL_MULTIPLIER);
   return {
-    materialCost: Math.round(materialCost),
-    edgeCost: Math.round(edgeCost),
+    materialCost,
+    edgeCost,
     procurementCost,
     total,
     sheets,
-    fromCutting: sheets > 0,
+    fromCutting,
+    boardAreaM2,
   };
 }
 
@@ -3596,6 +3593,57 @@ function estimateTierPrices(cost, bom = null) {
   return Object.fromEntries(rows.map((row) => [row.key, row.price]));
 }
 
+async function showAdminPricingReport() {
+  if (APP_MODE !== "admin") return;
+  const host = document.getElementById("adminPricingReport");
+  if (!host) return;
+  if (!state.projectId || !state.objects3d.length) {
+    toast("Сначала откройте проект с мебелью", false);
+    return;
+  }
+  const bom = buildBomFromObjects();
+  if (!bom.parts.length) {
+    toast("В проекте нет деталей мебели для расчёта", false);
+    return;
+  }
+  host.classList.remove("d-none");
+  host.textContent = "Считаем стоимость проекта...";
+  try {
+    const config = await api("GET", "/catalog/pricing");
+    state.pricingConfig = config;
+    const cutting = await quoteCuttingForBom(bom);
+    if (state.projectId !== state.loadedProject?.id) return;
+    const cost = estimateProjectCost(bom, cutting);
+    const quantities = quantitiesFromScene(state.objects3d, bom);
+    const reports = config.tiers.map((tier) => explainSpreadsheetPrice({ procurementCost: cost.procurementCost, quantities, config, tierKey: tier.key }));
+    const selectedKey = reports.some((row) => row.key === state.selectedTier) ? state.selectedTier : reports[0].key;
+    const fmt = (value) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
+    const materialFormula = cost.fromCutting
+      ? `${cost.sheets} лист(ов) × ${fmt(((Number(cutting.sheet_width) || 2800) * (Number(cutting.sheet_height) || 2070)) / 1_000_000)} м² × ${money(LDSP_PRICE_M2)}/м²`
+      : `${fmt(cost.boardAreaM2)} м² корпусных деталей × ${money(LDSP_PRICE_M2)}/м²`;
+    const edgeFormula = `${fmt(edgeMetersFromBom(bom))} м × ${money(EDGE_PRICE_M)}/м`;
+    const render = (key) => {
+      const report = reports.find((row) => row.key === key) || reports[0];
+      const savedPrice = Number(state.loadedProject?.[`price_${report.key}`]);
+      host.innerHTML = `
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2"><div><h3 class="h6 mb-1">Расшифровка цены проекта №${state.projectId}</h3><div class="small text-muted">${cost.fromCutting ? `Раскрой: ${cost.sheets} лист(ов)` : "Предварительно по площади деталей; без готового раскроя"} · настройки цен на момент открытия отчёта</div></div><button type="button" class="btn-close" aria-label="Закрыть отчёт" data-close-pricing-report></button></div>
+        <label class="form-label small" for="adminPricingTier">Комплектация</label>
+        <select class="form-select form-select-sm mb-3" id="adminPricingTier">${reports.map((row) => `<option value="${escapeHtml(row.key)}" ${row.key === report.key ? "selected" : ""}>${escapeHtml(row.title)} — ${money(row.price)}</option>`).join("")}</select>
+        <div class="small mb-2">Материалы: <strong>${money(cost.materialCost)}</strong> <span class="text-muted">(${materialFormula})</span><br>Кромка: <strong>${money(cost.edgeCost)}</strong> <span class="text-muted">(${edgeFormula})</span></div>
+        <div class="table-responsive"><table class="table table-sm align-middle small mb-2"><thead><tr><th>Статья</th><th class="text-end">Количество</th><th class="text-end">Цена за ед.</th><th class="text-end">Сумма</th></tr></thead><tbody>
+          ${report.lines.map((line) => `<tr><td>${escapeHtml(line.label)}</td><td class="text-end">${fmt(line.quantity)} ${line.unit}</td><td class="text-end">${money(line.unitPrice)}</td><td class="text-end">${money(line.total)}</td></tr>`).join("")}
+        </tbody></table></div>
+        <div class="small border-top pt-2">Закупка материалов и кромки: <strong>${money(report.procurementCost)}</strong><br>Комплектующие: <strong>${money(report.assemblyCost)}</strong><br>Себестоимость: <strong>${money(report.primeCost)}</strong><br>Себестоимость × ${fmt(report.coefficient)}: <strong>${money(report.markedUpCost)}</strong><br>Упаковка: <strong>${money(report.packaging)}</strong><br>Доставка: <strong>${money(report.delivery)}</strong><br>До итогового коэффициента: <strong>${money(report.beforeTax)}</strong><br>Итоговый коэффициент × ${fmt(report.taxCoefficient)}: <strong>${money(report.price)}</strong></div>
+        ${savedPrice > 0 && Math.abs(savedPrice - report.price) > 0.01 ? `<div class="alert alert-warning small mt-3 mb-0">Сохранённая цена проекта: ${money(savedPrice)}. Текущий пересчёт отличается: сцена или настройки цены могли измениться.</div>` : ""}`;
+      host.querySelector("#adminPricingTier")?.addEventListener("change", (event) => render(event.target.value));
+      host.querySelector("[data-close-pricing-report]")?.addEventListener("click", () => host.classList.add("d-none"));
+    };
+    render(selectedKey);
+  } catch (error) {
+    host.textContent = `Не удалось получить расчёт: ${formatApiError(error)}`;
+  }
+}
+
 function cuttingPartsSignature(parts) {
   return JSON.stringify(normalizePartsForCutting(parts));
 }
@@ -3607,10 +3655,11 @@ const costQuotes = new CostQuoteController(async (_key, payload) => {
 });
 
 function cuttingQuoteInput(bom) {
-  if (!bom?.parts?.length) return null;
+  const boardParts = boardPartsFromBom(bom);
+  if (!boardParts.length) return null;
   const sheet_width = Number(document.getElementById("sheetW")?.value) || 2800;
   const sheet_height = Number(document.getElementById("sheetH")?.value) || 2070;
-  const parts = normalizePartsForCutting(bom.parts);
+  const parts = normalizePartsForCutting(boardParts);
   return { key: `${sheet_width}x${sheet_height}:${cuttingPartsSignature(parts)}`, payload: { sheet_width, sheet_height, parts } };
 }
 
@@ -3633,8 +3682,7 @@ function tierTitle(key) {
 }
 
 function orderSelectedPrice(order) {
-  const tier = order.selected_tier || "standard";
-  return order[`price_${tier}`];
+  return selectedOrderPrice(order);
 }
 
 function selectTier(key) {
@@ -3671,6 +3719,7 @@ function renderTierCards(tiers) {
   return `<div class="row g-3">${PRICING_TIERS.filter((tier) => tier.key !== "standard").map((tier) => {
     const meta = tierMeta[tier.key] || { badge: "bg-secondary", hint: "Комплектация из таблицы" };
     const profile = TIER_MATERIAL_PROFILES[tier.key];
+    const description = tierDescription(state.pricingConfig?.tiers?.find((item) => item.key === tier.key), { description: meta.hint, specs: profile?.specs || [] });
     const active = tier.key === selected ? "border-primary border-2 shadow-sm" : "";
     const selectable = APP_MODE !== "admin";
     const title = tierTitle(tier.key);
@@ -3682,8 +3731,8 @@ function renderTierCards(tiers) {
           ${selectable ? '<span class="tier-radio" aria-hidden="true"></span>' : `<span class="badge ${meta.badge}">${escapeHtml(title)}</span>`}
         </div>
         <div class="cost-highlight" data-tier-price="${tier.key}">${money(tiers[tier.key])}</div>
-        <div class="small text-muted mt-1">${meta.hint}</div>
-        ${profile ? `<ul class="small text-muted mt-2 mb-0 ps-3">${profile.specs.map((spec) => `<li>${escapeHtml(spec)}</li>`).join("")}</ul>` : ""}
+        <div class="small text-muted mt-1">${escapeHtml(description.description)}</div>
+        <ul class="small text-muted mt-2 mb-0 ps-3">${description.specs.map((spec) => `<li>${escapeHtml(spec)}</li>`).join("")}</ul>
         ${tier.key === selected && selectable ? `<div class="small text-primary fw-semibold mt-2">Выбрано</div>` : ""}
       </div>
     </div>`;
@@ -3761,7 +3810,8 @@ function renderCostEstimate(bom = null) {
     host.innerHTML = `<div class="estimate-empty"><div><span class="estimate-empty-icon">₽</span><h3>Мебель для расчёта не выбрана</h3><p class="estimate-note">Техника и декор не входят в расчёт изготовления. Добавьте корпусную мебель, чтобы получить ориентир.</p><button class="btn btn-secondary" type="button" data-open-furniture>Добавить мебель</button></div></div>`;
     return;
   }
-  paintCostEstimate(host, data, costQuotes.get(input.key));
+  paintCostEstimate(host, data, input ? costQuotes.get(input.key) : null);
+  if (!input) return;
   host.setAttribute("aria-busy", "true");
   costQuoteTimer = window.setTimeout(async () => {
     const cutting = await quoteCuttingForBom(data);
@@ -4500,7 +4550,7 @@ const CRM_ADMIN_SCALAR_FIELDS = [
   { key: "customer_full_name", label: "ФИО", type: "text" },
   { key: "signature_date", label: "Дата подписи", type: "date" },
   { key: "delivery_date", label: "Дата сдачи", type: "date" },
-  { key: "price_admin", label: "Цена", type: "number" },
+  { key: "price_admin", label: "Согласованная цена, ₽ (заменяет автоматическую)", type: "number" },
   { key: "price_assembler", label: "Цена для сборщиков", type: "number", superadminOnly: true },
   { key: "advance_paid", label: "Аванс внесенный", type: "number" },
   { key: "balance_due", label: "Остаток", type: "number" },
@@ -4810,15 +4860,19 @@ async function saveStageAlertSettings() {
 }
 
 async function loadCrm() {
-  if (APP_MODE !== "admin" || (!canManageCatalog() && !canEditCrmOrders() && !hasRole("calendar:read"))) return;
+  const sections = staffSections(state.roles);
+  if (APP_MODE !== "admin" || (!sections.includes("crm") && !sections.includes("calendar"))) return;
+  const fullCrm = hasRole("crm:orders:write");
+  const crmData = sections.includes("crm");
+  const calendarData = sections.includes("calendar");
   try {
     const [warehouse, orders, dashboard, dictionaries, movements, calendarEntries] = await Promise.all([
-      api("GET", "/catalog/crm/warehouse", undefined, true),
-      api("GET", "/catalog/crm/orders", undefined, true),
-      api("GET", "/catalog/crm/orders/dashboard", undefined, true).catch(() => null),
-      api("GET", "/catalog/crm/field-dictionaries", undefined, true),
-      api("GET", "/catalog/crm/warehouse/movements", undefined, true).catch(() => []),
-      api("GET", "/catalog/crm/calendar", undefined, true).catch(() => []),
+      fullCrm ? api("GET", "/catalog/crm/warehouse", undefined, true) : [],
+      crmData ? api("GET", "/catalog/crm/orders", undefined, true) : [],
+      fullCrm ? api("GET", "/catalog/crm/orders/dashboard", undefined, true).catch(() => null) : null,
+      fullCrm || hasRole("crm:dicts:write") ? api("GET", "/catalog/crm/field-dictionaries", undefined, true) : [],
+      fullCrm ? api("GET", "/catalog/crm/warehouse/movements", undefined, true).catch(() => []) : [],
+      calendarData ? api("GET", "/catalog/crm/calendar", undefined, true) : [],
     ]);
     state.crm.warehouse = warehouse;
     state.crm.orders = orders;
@@ -4829,6 +4883,7 @@ async function loadCrm() {
     renderCrmPanel();
     renderOrderCalendar();
     await loadStageAlertSettings();
+    if (calendarData) await refreshContractDeadlineCalculator();
   } catch (error) {
     const wh = document.getElementById("crmWarehouseTable");
     const orders = document.getElementById("crmOrdersPanel");
@@ -5990,11 +6045,10 @@ async function renderCrmOrderPhotos(orderId) {
 function buildCrmMaterialsFromBom(bom, tier = state.selectedTier || "standard", cutting = null) {
   const profile = TIER_MATERIAL_PROFILES[tier] || TIER_MATERIAL_PROFILES.standard;
   let sheetArea = 0;
-  let edgeMeters = 0;
-  for (const part of bom.parts) {
+  for (const part of boardPartsFromBom(bom)) {
     sheetArea += (part.width * part.height * part.quantity) / 1_000_000;
-    edgeMeters += ((part.width + part.height) * 2 * part.quantity) / 1000;
   }
+  const edgeMeters = edgeMetersFromBom(bom);
   const cabinetCount = state.objects3d.filter((o) => o.type === "cabinet" || o.type === "wardrobe").length;
   const drawerCabinets = state.objects3d.filter((o) => o.type === "cabinet").length;
   const qty = profile.qty;
@@ -6015,7 +6069,7 @@ function buildCrmMaterialsFromBom(bom, tier = state.selectedTier || "standard", 
 
 function buildTierSubmissionNotes(tier, bom, tiers) {
   const profile = TIER_MATERIAL_PROFILES[tier] || TIER_MATERIAL_PROFILES.standard;
-  const specs = profile.specs.join("; ");
+  const specs = tierDescription(state.pricingConfig?.tiers?.find((item) => item.key === tier), { specs: profile.specs }).specs.join("; ");
   const price = tiers?.[tier];
   const priceText = price ? money(price) : "—";
   const customerName = document.getElementById("customerName")?.value?.trim() || "Клиент";
@@ -6270,6 +6324,8 @@ async function loadPlannerProject(projectId) {
   if (!project) throw new Error("Проект не найден");
 
   state.projectId = project.id;
+  state.loadedProject = project;
+  document.getElementById("adminPricingReport")?.classList.add("d-none");
   state.sceneRevision = Number(project.scene_revision) || 0;
   state.selectedTier = project.selected_tier || "standard";
   const projectNameField = document.getElementById("projectName");
@@ -6432,6 +6488,28 @@ function orderCalendarDate(order) {
   return order.status_changed_at || order.created_at;
 }
 
+let refreshContractDeadline = null;
+async function refreshContractDeadlineCalculator() {
+  const root = document.getElementById("contractDeadlineCalculator");
+  if (!root) return;
+  if (!refreshContractDeadline) {
+    const now = appNowParts();
+    refreshContractDeadline = bindDeadlineCalculator(root, {
+      today: `${now.year}-${String(now.month).padStart(2, "0")}-${String(now.day).padStart(2, "0")}`,
+      calculate: (signature, days) => api("GET", `/catalog/crm/calendar/deadline?signature_date=${encodeURIComponent(signature)}&workdays=${days}`, undefined, true),
+      onDate: date => {
+        const [year, month] = date.split("-").map(Number);
+        state.calendar.year = year;
+        state.calendar.month = month;
+        state.calendar.selectedDate = date;
+        renderOrderCalendar();
+        document.querySelector(`[data-cal-date="${date}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      },
+    });
+  }
+  await refreshContractDeadline();
+}
+
 function ensureCalendarMonth() {
   if (state.calendar.year && state.calendar.month) return;
   const now = appNowParts();
@@ -6499,7 +6577,7 @@ function renderOrderCalendar() {
     const key = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     const dayOrders = grouped.get(key) || [];
     const isToday = now.year === year && now.month === month && now.day === day;
-    cells.push(`<div class="prod-cal-cell ${isToday ? "is-today" : ""}">
+    cells.push(`<div data-cal-date="${key}" class="prod-cal-cell ${isToday ? "is-today" : ""} ${state.calendar.selectedDate === key ? "border border-primary border-3" : ""}">
       <div class="prod-cal-day">${day}</div>
       <div class="prod-cal-events">
         ${dayOrders.map((order) => {
@@ -6768,7 +6846,15 @@ async function bootAdminPanel() {
   const allowed = canAccessAdminPanel();
   gate.classList.toggle("d-none", allowed);
   content.classList.toggle("d-none", !allowed);
+  const visibleSections = applyStaffSections(document, allowed ? state.roles : []);
+  document.getElementById("crm-warehouse")?.classList.toggle("d-none", !hasRole("crm:orders:write"));
   if (!allowed) return;
+  state.crm.orders = [];
+  state.crm.calendarEntries = [];
+  state.crm.warehouse = [];
+  state.crm.movements = [];
+  state.crm.dictionaries = [];
+  state.crm.dashboard = null;
   const clearJobs = document.getElementById("btnClearCuttingJobs");
   if (clearJobs) clearJobs.classList.toggle("d-none", !canDeleteRecords());
   document.getElementById("btnCrmNewOrder")?.classList.toggle("d-none", !canEditCrmOrders());
@@ -6776,14 +6862,14 @@ async function bootAdminPanel() {
   document.getElementById("btnAddProduct")?.classList.toggle("d-none", !canManageCatalog());
   document.getElementById("btnSaveDeliverySettings")?.classList.toggle("d-none", !canManageCatalog());
   document.getElementById("btnSavePricingSettings")?.classList.toggle("d-none", !isSuperAdmin());
-  renderAdminCatalogTable();
-  await renderCuttingJobs();
-  await loadDeliverySettingsAdmin();
-  await loadPricingSettingsAdmin();
+  if (visibleSections.includes("catalog-admin")) renderAdminCatalogTable();
+  if (visibleSections.includes("cutting")) await renderCuttingJobs();
+  if (visibleSections.includes("delivery-admin")) await loadDeliverySettingsAdmin();
+  if (visibleSections.includes("pricing-admin")) await loadPricingSettingsAdmin();
   await loadCrm();
   renderOrderCalendar();
-  await loadStaffDirectory();
-  await renderAdminPlannerProjects();
+  if (visibleSections.includes("staff-admin")) await loadStaffDirectory();
+  if (visibleSections.includes("planner")) await renderAdminPlannerProjects();
   if (state.projectId) {
     ensureRoom3D();
   }
@@ -6791,11 +6877,12 @@ async function bootAdminPanel() {
 
 async function cutFrom3D() {
   const bom = renderBom();
-  if (!bom.parts.length) {
-    toast("Нет объектов для расчета раскроя", false);
+  const boardParts = boardPartsFromBom(bom);
+  if (!boardParts.length) {
+    toast("Нет корпусных деталей для раскроя ЛДСП", false);
     return;
   }
-  const result = await optimizeCutting(bom.parts, true);
+  const result = await optimizeCutting(boardParts, true);
   if (!result) {
     toast("Не удалось выполнить раскрой из 3D", false);
     return;
@@ -7265,7 +7352,6 @@ function initPlannerProgress() {
     switch (button.dataset.studioAction) {
       case "undo": plannerHistory.undo(); break;
       case "redo": plannerHistory.redo(); break;
-      case "top": setStudioView(true); break;
       case "perspective":
       case "reset": setStudioView(false); break;
       case "in": if (state.three) applyOrbitRadius(state.three.orbit.radius / 1.18); break;
@@ -7907,6 +7993,7 @@ async function boot() {
   bindClick("btnAddFurniture", addFurnitureSet);
   bindClick("studioDemo", addFurnitureSet);
   bindClick("btnGenerateBom", () => { renderBom(); toast("Список деталей обновлён"); });
+  bindClick("btnExplainPricing", showAdminPricingReport);
   bindClick("btnEstimateCost", () => {
     renderBom();
     document.getElementById("costPane")?.scrollIntoView({ behavior: "smooth", block: "start" });

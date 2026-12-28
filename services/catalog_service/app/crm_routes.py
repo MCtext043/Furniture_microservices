@@ -14,6 +14,8 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session, joinedload
 
 from common.jwt_auth import (
+    AuthContext,
+    get_auth_context,
     ensure_can_delete,
     ensure_catalog_writer,
     ensure_crm_dicts_writer,
@@ -94,7 +96,9 @@ CRM_ESTIMATING_STATUSES = frozenset({"на просчет"})
 CRM_DECLINED_STATUSES = frozenset({"отказались дорого", "хотят заказать позже", "отказались без причины"})
 CRM_ORDER_FOLDERS = frozenset({"active", "estimating", "declined", "archive"})
 
-router = APIRouter(prefix="/crm", tags=["crm"])
+from common.staff_access import ensure_crm_access, restrict_order_output
+
+router = APIRouter(prefix="/crm", tags=["crm"], dependencies=[Depends(ensure_crm_access)])
 
 CRM_MIGRATION_HINT = (
     "Таблицы CRM не созданы. Выполните миграции: "
@@ -675,6 +679,7 @@ def list_orders(
     tier: str = Query(default="", max_length=16),
     folder: str = Query(default="", max_length=16),
     session: Session = Depends(get_session),
+    auth: AuthContext = Depends(get_auth_context),
 ) -> list[CrmOrderOut]:
     query = select(CrmProductionOrder)
     if folder and folder not in CRM_ORDER_FOLDERS:
@@ -709,7 +714,7 @@ def list_orders(
             )
         ]))
     orders = list(session.scalars(query.order_by(CrmProductionOrder.id.desc())))
-    return [_order_out(session, order) for order in orders]
+    return [restrict_order_output(_order_out(session, order), auth) for order in orders]
 
 
 @router.get("/orders/user/{user_id}", response_model=list[CrmOrderOut])
@@ -818,11 +823,11 @@ def create_order(payload: CrmOrderCreate, session: Session = Depends(get_session
 
 @router.get("/orders/{order_id}", response_model=CrmOrderOut)
 @crm_db_guard
-def get_order(order_id: int, session: Session = Depends(get_session)) -> CrmOrderOut:
+def get_order(order_id: int, session: Session = Depends(get_session), auth: AuthContext = Depends(get_auth_context)) -> CrmOrderOut:
     order = session.get(CrmProductionOrder, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Заказ не найден")
-    return _order_out(session, order)
+    return restrict_order_output(_order_out(session, order), auth)
 
 
 @router.patch("/orders/{order_id}", response_model=CrmOrderOut, dependencies=[Depends(ensure_crm_order_writer)])
@@ -1426,7 +1431,7 @@ def delete_field_option(option_id: int, session: Session = Depends(get_session))
 
 @router.get("/calendar", response_model=list[CrmOrderOut])
 @crm_db_guard
-def calendar_orders(session: Session = Depends(get_session)) -> list[CrmOrderOut]:
+def calendar_orders(session: Session = Depends(get_session), auth: AuthContext = Depends(get_auth_context)) -> list[CrmOrderOut]:
     """Calendar entries: status changes + delivery dates (with install address)."""
     orders = list(session.scalars(select(CrmProductionOrder).order_by(CrmProductionOrder.id.desc())))
     items: list[CrmOrderOut] = []
@@ -1452,7 +1457,33 @@ def calendar_orders(session: Session = Depends(get_session)) -> list[CrmOrderOut
                 deadline.year, deadline.month, deadline.day, 12, 0, tzinfo=timezone.utc
             ).isoformat()
             items.append(deadline_item)
-    return items
+    return [restrict_order_output(item, auth) for item in items]
+
+
+@router.get("/calendar/deadline")
+@crm_db_guard
+def contract_deadline(
+    signature_date: date,
+    workdays: int = Query(ge=1, le=366),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Preview the contract term without reserving or changing an order."""
+    try:
+        deadline = add_working_days(signature_date, workdays)
+    except OverflowError:
+        raise HTTPException(status_code=422, detail="Дата исполнения выходит за допустимый диапазон")
+    orders = session.scalars(
+        select(CrmProductionOrder)
+        .where(
+            CrmProductionOrder.delivery_date == deadline,
+            CrmProductionOrder.status.not_in(CRM_DECLINED_STATUSES),
+        )
+        .order_by(CrmProductionOrder.id)
+    )
+    return {
+        "deadline": deadline.isoformat(),
+        "orders": [{"id": order.id, "title": order.title, "install_address": order.install_address} for order in orders],
+    }
 
 
 @router.post("/seed-demo", dependencies=[Depends(ensure_can_delete)])

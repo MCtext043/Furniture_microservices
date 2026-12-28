@@ -31,7 +31,9 @@ def test_top_plan_is_removed_and_3d_controls_are_present():
     assert "data-open-plan" not in html
     assert 'id="roomPlan"' not in html + admin_html
     assert 'id="transformModeTranslate"' not in html + admin_html
-    assert 'id="transformGizmoHint"' in html
+    assert 'data-studio-action="perspective"' in html
+    assert 'data-studio-action="reset"' in html
+    assert 'data-studio-action="top"' not in html
     assert 'data-transform-plane' not in html + admin_html
     assert 'id="selectedObjectX"' in html
     assert 'id="selectedObjectY"' in html

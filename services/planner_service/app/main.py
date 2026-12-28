@@ -50,7 +50,7 @@ def _identity(auth: AuthContext) -> str | None:
 
 
 def _planner_privileged(auth: AuthContext) -> bool:
-    return bool(auth.claims and ({"admin", "planner:write", "*"} & set(auth.claims.roles)))
+    return bool(auth.claims and ({"superadmin", "planner:write", "*"} & set(auth.claims.roles)))
 
 
 def _assert_owner(project: RoomProject, auth: AuthContext) -> None:
@@ -78,7 +78,7 @@ def create_project(payload: ProjectCreate, session: Session = Depends(get_sessio
 
 
 @app.get("/projects", response_model=list[ProjectOut])
-def list_projects(session: Session = Depends(get_session), auth: AuthContext = Depends(get_auth_context)) -> list[ProjectOut]:
+def list_projects(session: Session = Depends(get_session), auth: AuthContext = Depends(ensure_planner_user)) -> list[ProjectOut]:
     stmt = select(RoomProject)
     if auth.enforced and not _planner_privileged(auth):
         if not _identity(auth):
@@ -89,7 +89,7 @@ def list_projects(session: Session = Depends(get_session), auth: AuthContext = D
 
 
 @app.get("/projects/user/{user_id}", response_model=list[ProjectOut])
-def list_user_projects(user_id: str, session: Session = Depends(get_session), auth: AuthContext = Depends(get_auth_context)) -> list[ProjectOut]:
+def list_user_projects(user_id: str, session: Session = Depends(get_session), auth: AuthContext = Depends(ensure_planner_user)) -> list[ProjectOut]:
     if auth.enforced and not _planner_privileged(auth) and _identity(auth) != user_id:
         raise HTTPException(status_code=403, detail="Нельзя смотреть проекты другого пользователя")
     rows = list(
@@ -128,7 +128,7 @@ def add_furniture(
 
 
 @app.get("/projects/{project_id}/furniture", response_model=list[FurnitureOut])
-def list_furniture(project_id: int, session: Session = Depends(get_session), auth: AuthContext = Depends(get_auth_context)) -> list[FurniturePlacement]:
+def list_furniture(project_id: int, session: Session = Depends(get_session), auth: AuthContext = Depends(ensure_planner_user)) -> list[FurniturePlacement]:
     project = session.get(RoomProject, project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Проект не найден")
@@ -237,7 +237,7 @@ def save_scene(project_id: int, payload: SceneSaveIn, session: Session = Depends
 
 
 @app.get("/projects/{project_id}/scene", response_model=SceneOut)
-def get_scene(project_id: int, session: Session = Depends(get_session), auth: AuthContext = Depends(get_auth_context)) -> SceneOut:
+def get_scene(project_id: int, session: Session = Depends(get_session), auth: AuthContext = Depends(ensure_planner_user)) -> SceneOut:
     project = session.get(RoomProject, project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Проект не найден")
