@@ -1139,7 +1139,7 @@ function renderProducts() {
             <button class="btn btn-outline-danger btn-sm" data-del="${p.id}">Скрыть</button>
           </div>`
         : `<div class="product-actions">
-            <button class="btn btn-quiet btn-sm wishlist-button ${state.wishlistIds.has(p.id) ? "is-active" : ""}" data-wish="${p.id}" aria-pressed="${state.wishlistIds.has(p.id)}" aria-label="${state.wishlistIds.has(p.id) ? "Удалить" : "Добавить"} ${escapeHtml(displayProductTitle(p))} ${state.wishlistIds.has(p.id) ? "из" : "в"} избранное" title="Избранное">${state.wishlistIds.has(p.id) ? "♥" : "♡"}</button>
+            <button class="btn btn-quiet btn-sm wishlist-button ${state.wishlistIds.has(p.id) ? "is-active" : ""}" data-wish="${p.id}" aria-pressed="${state.wishlistIds.has(p.id)}" aria-label="${state.wishlistIds.has(p.id) ? "Удалить" : "Добавить"} ${escapeHtml(displayProductTitle(p))} ${state.wishlistIds.has(p.id) ? "из" : "в"} избранное" title="Избранное"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg></button>
             <button class="btn btn-primary btn-sm" data-cart="${p.id}" ${Number(p.stock) <= 0 ? "disabled" : ""}>${state.cart.some((item) => item.id === p.id) ? "✓ Добавлено" : Number(p.stock) <= 0 ? "Нет в наличии" : "В корзину"}</button>
           </div>`;
       return `
@@ -4080,7 +4080,7 @@ function openProductCard(productId) {
       });
     });
   } else {
-    gallery.innerHTML = `<div class="product-art product-art-3d product-card-placeholder" role="img" aria-label="${escapeHtml(title)}">${catalogThumbnailSvg(p)}</div>`;
+    gallery.innerHTML = `<div class="product-art product-art-3d product-card-placeholder" role="img" aria-label="${escapeHtml(title)}">${catalogThumbnailSvg(product)}</div>`;
   }
   const actions = document.getElementById("productCardActions");
   if (APP_MODE === "admin") {

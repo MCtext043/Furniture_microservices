@@ -49,7 +49,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Prata&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="styles.css?v=petrov-emblem-1" rel="stylesheet" />
-  <link href="storefront.css?v=20261218-4" rel="stylesheet" />
+  <link href="storefront.css?v=20261228-footer-2" rel="stylesheet" />
   <link href="studio.css?v=20261218-4" rel="stylesheet" />
   <link href="materials.css?v=20261218-4" rel="stylesheet" />
   <script defer src="storefront.js?v=20261218-4"></script>
@@ -489,10 +489,30 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-grid">
-      <div><a class="navbar-brand" href="#top"><img class="brand-emblem" src="./frontend-assets/brand/petrov-emblem-192.png?v=2" alt="" width="52" height="52" /><span>Петров</span></a><p>Мебель на заказ и проектирование комнат в Ижевске и Удмуртии.</p><a href="mailto:petrov_mebel@mail.ru">petrov_mebel@mail.ru</a></div>
-      <nav aria-label="Навигация в подвале"><a href="#catalog">Каталог</a><a href="#planner">Планировщик</a><a href="#howItWorks">Как это работает</a></nav>
-      <div class="footer-service"><span>Правовая информация</span><a href="privacy.html">Политика конфиденциальности</a><a href="consent.html">Согласие на обработку данных</a><a href="terms.html">Условия использования и продажи</a><a href="cookies.html">Файлы cookie</a><button class="footer-link-button" type="button" data-open-cookie-settings>Настройки cookie</button><a href="admin.html" rel="nofollow">Для сотрудников</a></div>
+    <div class="container">
+      <div class="footer-main">
+        <div class="footer-identity">
+          <a class="footer-wordmark" href="#top" aria-label="Петров, на главную"><img class="brand-emblem" src="./frontend-assets/brand/petrov-emblem-192.png?v=2" alt="" width="64" height="64" /><span>Петров</span></a>
+          <p>Опыт созданный годами</p>
+          <span class="footer-location">Ижевск и Удмуртия</span>
+        </div>
+        <nav class="footer-navigation" aria-label="Навигация в подвале">
+          <h2 class="footer-label">На сайте</h2>
+          <a href="#catalog">Каталог мебели</a><a href="#planner">3D-планировщик</a><a href="#howItWorks">Как это работает</a>
+        </nav>
+        <div class="footer-connect">
+          <h2 class="footer-label">Будем на связи</h2>
+          <a class="footer-email" href="mailto:petrov_mebel@mail.ru">petrov_mebel@mail.ru</a>
+          <p>Напишите нам, чтобы обсудить <br />ваш будущий проект.</p>
+          <a class="footer-social" href="https://vk.ru/mebelpetrov" target="_blank" rel="noopener noreferrer" aria-label="Петров ВКонтакте (откроется в новой вкладке)">Мы ВКонтакте<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <nav class="footer-legal" aria-label="Правовая информация">
+          <a href="privacy.html">Конфиденциальность</a><a href="consent.html">Обработка данных</a><a href="terms.html">Условия продажи</a><a href="cookies.html">Файлы cookie</a>
+        </nav>
+        <button class="footer-link-button" type="button" data-open-cookie-settings>Настройки cookie</button>
+      </div>
     </div>
   </footer>
 
@@ -838,6 +858,6 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script src="dimensions3d.js?v=20260721-cad-dimensions-v2"></script>
   <script src="textures3d.js?v=20261218-4"></script>
-  <script type="module" src="app.js?v=20261227-section-rbac"></script>
+  <script type="module" src="app.js?v=20261228-design-audit"></script>
 </body>
 </html>
